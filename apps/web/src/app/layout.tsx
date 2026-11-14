@@ -1,7 +1,7 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
-import "@veya/design-tokens/tokens.css";
-import "./globals.css";
+import "@/styles/tokens.css";
+import "@/styles/theme.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";

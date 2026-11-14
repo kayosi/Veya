@@ -13,9 +13,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
 const brandDir = resolve(root, "brand");
 const webApp = resolve(root, "apps/web/src/app");
+const webStyles = resolve(root, "apps/web/src/styles");
+const webBrand = resolve(root, "apps/web/public/brand");
 
 mkdirSync(brandDir, { recursive: true });
 mkdirSync(webApp, { recursive: true });
+mkdirSync(webStyles, { recursive: true });
+mkdirSync(webBrand, { recursive: true });
 
 const files: Record<string, string> = {
   "veya-symbol.svg": symbolSvg(symbolPalettes.color),
@@ -37,6 +41,22 @@ for (const [name, content] of Object.entries(files)) {
 // Favicon / icon used by Next.js file conventions (app/icon.svg).
 writeFileSync(resolve(webApp, "icon.svg"), appIconSvg(512));
 
-writeFileSync(resolve(here, "../tokens.css"), buildTokensCss());
+writeFileSync(resolve(webStyles, "tokens.css"), buildTokensCss());
 
-console.log(`Wrote ${Object.keys(files).length} brand SVGs to brand/, app icon, and tokens.css`);
+// The five assets the web app serves from /brand/*. Same generators, so they never drift from /brand.
+const webFiles: Record<string, string> = {
+  "veya-symbol.svg": symbolSvg(symbolPalettes.color),
+  // Wordmark in Midnight Indigo, for light backgrounds. <img> cannot inherit currentColor.
+  "veya-wordmark.svg": wordmarkSvg(brand.midnightIndigo),
+  // Full logo (symbol + wordmark) for dark backgrounds / light backgrounds respectively.
+  "veya-logo-dark.svg": lockupSvg(symbolPalettes.color, brand.white),
+  "veya-logo-light.svg": lockupSvg(symbolPalettes.color, brand.midnightIndigo),
+  "veya-app-icon.svg": appIconSvg(1024),
+};
+for (const [name, content] of Object.entries(webFiles)) {
+  writeFileSync(resolve(webBrand, name), content);
+}
+
+console.log(
+  `Wrote ${Object.keys(files).length} SVGs to brand/, ${Object.keys(webFiles).length} to apps/web/public/brand/, and apps/web/src/styles/tokens.css`,
+);

@@ -35,6 +35,8 @@ packages/
   design-tokens/  Colours, type, spacing, motion, logo geometry, contrast checks → tokens.css
   shared/         zod schemas shared by API and clients (error contract, health, primitives)
 brand/            Generated logo / app-icon SVGs and PNGs (source of truth is design-tokens)
+apps/web/src/styles/   tokens.css (generated) + theme.css (base theme)
+apps/web/public/brand/ Logo files served by the web app (generated)
 docs/             Architecture, data architecture, design system, risks, ADRs
 scripts/          DB init, brand rasterization
 ```
@@ -97,7 +99,9 @@ the test helper refuses anything else. Without it, the 8 database integration te
 
 - [Architecture](docs/architecture.md)
 - [Data architecture & migration strategy](docs/data-architecture.md)
-- [Design system](docs/design-system.md)
+- [Brand guidelines](docs/BRAND_GUIDELINES.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
+- [Logo specification](docs/LOGO_SPECIFICATION.md)
 - [Technical risks](docs/risks.md)
 - [Architecture decision records](docs/adr/)
 - [Repository audit](docs/repository-audit.md)
