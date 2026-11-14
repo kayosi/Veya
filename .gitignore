@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.next/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+# Environment — never commit real values. Keep .env.example accurate instead.
+.env
+.env.*
+!.env.example
+
+
+.DS_Store
+*.log

@@ -1,0 +1,68 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-6);
+  border: 1.5px dashed var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  text-align: center;
+}
+.compact {
+  padding: var(--space-5) var(--space-4);
+}
+.glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  color: var(--color-accent-brand);
+  box-shadow: var(--shadow-sm);
+}
+.empty .glyph {
+  color: var(--color-accent-expressive);
+}
+.success .glyph {
+  color: var(--color-accent-connection);
+}
+.error .glyph {
+  color: var(--color-feedback-danger);
+}
+.error {
+  border-color: var(--color-feedback-danger);
+  border-style: solid;
+}
+.title {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-h3-size);
+  line-height: var(--text-h3-line);
+}
+.description {
+  margin: 0;
+  max-width: 28rem;
+  color: var(--color-text-secondary);
+}
+.action {
+  margin-top: var(--space-3);
+}
+.spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}

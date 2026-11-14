@@ -1,0 +1,48 @@
+import "@fontsource-variable/inter";
+import "@fontsource-variable/manrope";
+import "@veya/design-tokens/tokens.css";
+import "./globals.css";
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+import { AppShell } from "@/components/AppShell";
+import { HomeIcon, SwatchIcon } from "@/components/Icons";
+import type { NavItem } from "@/components/Nav";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
+
+export const metadata: Metadata = {
+  title: { default: "VEYA — Your voice. Your world.", template: "%s · VEYA" },
+  description:
+    "VEYA is a global social network for meeting people, talking naturally and expressing yourself.",
+  applicationName: "VEYA",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F7F7FC" },
+    { media: "(prefers-color-scheme: dark)", color: "#17182B" },
+  ],
+};
+
+// Only routes that exist. Meet / Talk / Express appear here as their milestones ship.
+const NAV: readonly NavItem[] = [
+  { href: "/", label: "Home", icon: <HomeIcon /> },
+  { href: "/design", label: "Design", icon: <SwatchIcon /> },
+];
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Applies a saved theme before first paint to avoid a flash. */}
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: constant string, no user input (see lib/theme.ts) */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body>
+        <AppShell nav={NAV}>{children}</AppShell>
+      </body>
+    </html>
+  );
+}

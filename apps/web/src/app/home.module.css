@@ -1,0 +1,133 @@
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-6) 0 var(--space-8);
+}
+.mark {
+  margin-bottom: var(--space-2);
+}
+.lede {
+  margin: 0;
+  max-width: 34rem;
+  font-size: var(--text-body-lg-size);
+  line-height: var(--text-body-lg-line);
+  color: var(--color-text-secondary);
+}
+.waves {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6) 0;
+}
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.journey {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0 0 0 var(--space-8);
+  list-style: none;
+  counter-reset: step;
+}
+.journey::before {
+  content: "";
+  position: absolute;
+  left: 0.9rem;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  width: 2px;
+  background: var(--color-accent-brand);
+  border-radius: 2px;
+  opacity: 0.4;
+}
+.journeyItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  counter-increment: step;
+}
+.journeyItem::before {
+  content: counter(step);
+  position: absolute;
+  left: calc(-1 * var(--space-8));
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  border: 2px solid var(--color-accent-brand);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.journeyStep {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: var(--text-h3-size);
+  line-height: var(--text-h3-line);
+}
+.journeyLine {
+  color: var(--color-text-secondary);
+}
+
+.pillars {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pillar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-surface);
+  border: 1.5px solid var(--color-border-subtle);
+  border-left-width: 6px;
+}
+.pillar p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+.connection {
+  border-left-color: var(--color-accent-connection);
+}
+.brand {
+  border-left-color: var(--color-accent-brand);
+}
+.expressive {
+  border-left-color: var(--color-accent-expressive);
+}
+.status {
+  align-self: flex-start;
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+@media (min-width: 48rem) {
+  .pillars {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

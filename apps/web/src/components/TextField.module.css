@@ -1,0 +1,38 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.label {
+  font-size: var(--text-label-size);
+  font-weight: var(--text-label-weight);
+}
+.input {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  /* 16px minimum prevents iOS Safari from zooming on focus. */
+  font: inherit;
+  font-size: 1rem;
+}
+.input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+.invalid {
+  border-color: var(--color-feedback-danger);
+}
+.hint {
+  margin: 0;
+  font-size: var(--text-small-size);
+  color: var(--color-text-secondary);
+}
+.error {
+  margin: 0;
+  font-size: var(--text-small-size);
+  color: var(--color-feedback-danger);
+  font-weight: 500;
+}

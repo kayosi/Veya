@@ -1,0 +1,24 @@
+# Local development services. Only what the code uses today.
+# (Object storage, Redis, a TURN server and a media-processing worker are
+#  planned — see docs/architecture.md — but are NOT started here until used.)
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: veya
+      POSTGRES_PASSWORD: veya_dev_password
+      POSTGRES_DB: veya
+    ports:
+      - "5432:5432"
+    volumes:
+      - veya_pg_data:/var/lib/postgresql/data
+      - ./scripts/db-init.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U veya -d veya"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  veya_pg_data:

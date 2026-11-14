@@ -1,0 +1,22 @@
+{
+  "name": "@veya/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "VEYA design tokens, accessibility checks and logo geometry \u2014 single source of truth for web and future native apps.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./tokens.css"
+  },
+  "scripts": {
+    "build:assets": "tsx scripts/build-assets.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}
