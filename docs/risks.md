@@ -4,8 +4,8 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 
 | # | Risk | Why it matters | Mitigation |
 | --- | --- | --- | --- |
-| 1 | **Musical voice quality** — preserving intelligibility, accent and identity while making speech melodic is an unsolved-in-general problem; naive pitch shifting sounds robotic or garbles words. | It is the core differentiator. | Prototype *before* building product around it; define measurable intelligibility (e.g. ASR word-error-rate delta, listening tests); keep natural speech the default and the original always available. |
-| 2 | **Compute cost of audio processing** at scale (ML or heavy DSP per message). | Threatens "affordable to operate". | Async jobs, per-user quotas, short max duration, cost per minute measured in the prototype, cache renditions. |
+| 1 | **Musical voice quality** *(prototype built; measured, not human-validated — see docs/voice-engine/technical-assessment.md)* — preserving intelligibility, accent and identity while making speech melodic is an unsolved-in-general problem; naive pitch shifting sounds robotic or garbles words. | It is the core differentiator. | Prototype *before* building product around it; define measurable intelligibility (e.g. ASR word-error-rate delta, listening tests); keep natural speech the default and the original always available. |
+| 2 | **Compute cost of audio processing** *(measured: ~0.07× real time on 2 vCPU, no GPU; no cloud price verified)* at scale (ML or heavy DSP per message). | Threatens "affordable to operate". | Async jobs, per-user quotas, short max duration, cost per minute measured in the prototype, cache renditions. |
 | 3 | **Voice data is personal (often biometric) data.** | GDPR/CCPA/BIPA-style exposure; trust. | Retention + deletion design per table; no third-party audio processors without consent and documentation; no cloning; no E2EE claims; legal review before launch. |
 | 4 | **Real-time voice reliability** — NAT traversal, mobile networks, echo, device quirks. | Calls that fail feel broken. | TURN from day one (budget bandwidth), Opus tuning, ICE restart, SFU for groups, real-device testing matrix. |
 | 5 | **Cold start** — a people-discovery network is empty at launch. | Discovery with no people has no value. | Launch in focused interest/language communities; support starting a conversation without posting. |
@@ -18,6 +18,18 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | 12 | **Toolchain bleeding edge** — Next 16, React 19, TypeScript 7, Vitest 5, Zod 4, Biome 2 pinned exactly. | Ecosystem gaps, churn. | Exact version pins and lockfile; revisit on upgrades. |
 | 13 | **Modular monolith erosion** — modules reaching into each other's tables. | Defeats the reason for the pattern. | Service-interface rule (architecture.md); add an import-boundary lint rule when the second module lands. |
 | 14 | **Scope creep into "a collection of features".** | Product discipline rule. | Each feature must map to MEET, TALK or EXPRESS; roadmap order in architecture.md. |
+
+## Voice-engine risks (added with the prototype)
+
+| # | Risk | Why it matters | Mitigation / status |
+| --- | --- | --- | --- |
+| V1 | **No human validation**: identity, naturalness, emotion, accent preservation are unmeasured. | The product's differentiator may not be perceived as good. | Listening protocol + pack generator provided; run before building on it. |
+| V2 | **Tonal languages**: snapping pitch to a scale can alter lexical tone and meaning. | Could make words unintelligible for Mandarin/Yoruba/Vietnamese etc. speakers. | Untested with real speakers; test or disable Melodic for tonal languages. |
+| V3 | **Melodic effect is subtle at the default** (output pitch only ~4 cents closer to the scale at 0.5; clear only near max). | May not read as "musical". | Decide from listening data; tune default/caps then. |
+| V4 | **Harmonized hurt clarity** in the first version (a real word was lost); mitigated, one clip only. | Intelligibility is a hard requirement. | Pad opt-in, quieter backing, less reverb; re-test with people. |
+| V5 | **Engine has no authentication, ownership checks or encrypted storage.** | Voice is personal data. | Localhost-only by default; production needs the controls listed in docs/voice-engine/privacy.md. |
+| V6 | **Real-device playback untested** (iOS Safari, low-end Android). | Silent failures on the main target devices. | MP3 + AAC with range requests/faststart verified by tooling only; run a device matrix. |
+| V7 | **Licensing**: GPL tools (Parselmouth, Pedalboard, Rubber Band) deliberately avoided in the shipped engine; FFmpeg build/codec patents unchecked. | Copyleft/store-distribution constraints. | docs/voice-engine/research.md; verify FFmpeg licence/patents before distribution. |
 
 ## Known limitations of this foundation
 

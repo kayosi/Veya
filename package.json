@@ -19,7 +19,11 @@
     "db:generate": "pnpm --filter @veya/api db:generate",
     "brand:build": "pnpm --filter @veya/design-tokens build:assets",
     "brand:rasterize": "bash scripts/rasterize-brand.sh",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "voice:setup": "cd services/voice-engine && python3 -m venv .venv && .venv/bin/pip install -e \".[dev]\"",
+    "voice:dev": "cd services/voice-engine && .venv/bin/python -m veya_voice.server",
+    "voice:test": "cd services/voice-engine && .venv/bin/python -m pytest",
+    "voice:eval": "cd services/voice-engine && .venv/bin/python eval/run_eval.py"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7"

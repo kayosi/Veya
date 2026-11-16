@@ -5,7 +5,7 @@ import "@/styles/theme.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
-import { HomeIcon, SwatchIcon } from "@/components/Icons";
+import { HomeIcon, MicIcon, SwatchIcon } from "@/components/Icons";
 import type { NavItem } from "@/components/Nav";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
@@ -29,6 +29,7 @@ export const viewport: Viewport = {
 // Only routes that exist. Meet / Talk / Express appear here as their milestones ship.
 const NAV: readonly NavItem[] = [
   { href: "/", label: "Home", icon: <HomeIcon /> },
+  { href: "/voice", label: "Voice", icon: <MicIcon /> },
   { href: "/design", label: "Design", icon: <SwatchIcon /> },
 ];
 

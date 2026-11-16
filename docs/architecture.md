@@ -52,7 +52,12 @@ A module may call another module's **service interface**, never its tables direc
 - Must handle: mic permission denial, device switching, network loss and ICE restart, echo/noise
   suppression (browser built-ins first), low-bandwidth Opus settings.
 
-## Recorded voice & musical voice (planned, not built)
+## Recorded voice & musical voice (prototype built; production pipeline planned)
+
+**Prototype (built):** `services/voice-engine` is a standalone Python service (FastAPI) using classical DSP
+(WORLD analysis + TD-PSOLA), reached by the web app at `NEXT_PUBLIC_VOICE_ENGINE_URL`. It is deliberately outside
+the Node modular monolith: the audio ecosystem is Python/C, and it has no database or auth yet. See ADR 0010 and
+`docs/voice-engine/`. The pipeline below is the **target** production shape; none of it exists yet.
 
 Separate system from live voice. Pipeline:
 
@@ -66,8 +71,7 @@ Separate system from live voice. Pipeline:
 
 Open technical questions (see `risks.md`): whether to use DSP (pitch/time manipulation, auto-tune-style
 quantisation, harmonisation) or ML models; where inference runs; latency and cost per minute of audio;
-how to keep intelligibility measurable. **A prototype with objective intelligibility checks should come
-before committing to a design.** No voice cloning by default.
+how to keep intelligibility measurable. **The prototype with objective checks now exists (DSP, no ML); human listening validation is still outstanding and gates the production design.** No voice cloning by default.
 
 ## Media storage & delivery (planned)
 

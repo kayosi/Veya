@@ -4,8 +4,10 @@ import styles from "./Waveform.module.css";
 export interface WaveformProps {
   /** natural = the person's own voice. musical = musical-voice treatment. */
   kind: "natural" | "musical";
-  /** Seed for the placeholder shape, so the same message always looks the same. */
-  seed: string;
+  /** Seed for the placeholder shape, so the same message always looks the same. Ignored when `heights` is given. */
+  seed?: string;
+  /** Real, normalised (0–1) amplitude peaks of an actual recording. */
+  heights?: number[] | undefined;
   bars?: number;
   /** 0–1 playback progress. Presentational only: this component does not play audio. */
   progress?: number;
@@ -52,13 +54,15 @@ const H = 40;
 
 export function Waveform({
   kind,
-  seed,
-  bars = 40,
+  seed = "veya",
+  heights: given,
+  bars: barCount = 40,
   progress = 0,
   durationSeconds,
   className,
 }: WaveformProps) {
-  const heights = waveformHeights(seed, bars);
+  const heights = given && given.length > 0 ? given : waveformHeights(seed, barCount);
+  const bars = heights.length;
   const width = bars * (BAR_W + GAP) - GAP;
   const played = Math.round(Math.max(0, Math.min(1, progress)) * bars);
   const label = [

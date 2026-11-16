@@ -11,7 +11,12 @@
       "!**/migrations/meta",
       "!**/next-env.d.ts",
       "!**/tokens.css",
-      "!**/*.md"
+      "!**/*.md",
+      "!**/.venv",
+      "!**/.data",
+      "!**/__pycache__",
+      "!services/voice-engine/eval/out",
+      "!services/voice-engine/eval/corpus"
     ]
   },
   "formatter": {

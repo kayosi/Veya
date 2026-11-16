@@ -8,7 +8,7 @@ VEYA is a global social network for **meeting** people, **talking** naturally an
 
 ## Status — please read
 
-This repository is the **foundation only**. No social feature exists yet.
+This repository is the **foundation plus one prototype: the Musical Voice Engine**. No social feature exists yet.
 
 | Area | State |
 | --- | --- |
@@ -19,11 +19,12 @@ This repository is the **foundation only**. No social feature exists yet.
 | PostgreSQL + Drizzle migrations; `users` and `profiles` tables with constraints | **Working** (tested against real Postgres) |
 | Authentication / accounts | **Not built** (decision deferred — ADR 0006) |
 | Discovery, follows, messaging, voice, posts, feeds, notifications, moderation | **Not built** |
-| Real-time voice (WebRTC), musical voice processing | **Not built** (feasibility work is a later milestone) |
+| **Musical Voice Engine** (`services/voice-engine`, Python): Natural / Melodic / Rhythmic / Harmonized, A/B compare, keep/reject, `/voice` page | **Working prototype, objectively measured, NOT validated with people.** Local-only, no auth. Read the [technical assessment](docs/voice-engine/technical-assessment.md) |
+| Real-time voice (WebRTC) | **Not built** (live conversation stays unprocessed by design) |
 | Object storage / media pipeline, Redis, TURN server | **Not built** (not started in docker-compose until used) |
 | Dockerfiles / CI / production deployment | **Not built** |
 
-The waveforms on the home and `/design` pages are visual placeholders. **No audio is recorded or played.**
+The waveforms on the home and `/design` pages are visual placeholders. The only place audio is recorded or played is the `/voice` prototype, which needs the voice engine running (`pnpm voice:setup`, `pnpm voice:dev`) and sends audio only to that local service.
 
 ## Repository layout
 
@@ -34,6 +35,8 @@ apps/
 packages/
   design-tokens/  Colours, type, spacing, motion, logo geometry, contrast checks → tokens.css
   shared/         zod schemas shared by API and clients (error contract, health, primitives)
+services/
+  voice-engine/   Musical Voice Engine prototype (Python, FastAPI): DSP, eval harness, tests
 brand/            Generated logo / app-icon SVGs and PNGs (source of truth is design-tokens)
 apps/web/src/styles/   tokens.css (generated) + theme.css (base theme)
 apps/web/public/brand/ Logo files served by the web app (generated)
@@ -80,12 +83,16 @@ CREATE DATABASE veya_test OWNER veya;
 | `pnpm db:migrate` | Apply migrations to `DATABASE_URL` |
 | `pnpm brand:build` | Regenerate `tokens.css` and brand SVGs from `design-tokens` |
 | `pnpm brand:rasterize` | Regenerate PNG icons (needs `rsvg-convert`) |
+| `pnpm voice:setup` | Create the Python venv for the voice engine and install it (Python ≥ 3.11, FFmpeg required) |
+| `pnpm voice:dev` | Run the voice engine on http://localhost:4100 |
+| `pnpm voice:test` | Voice engine tests (pytest) |
+| `pnpm voice:eval` | Objective evaluation: corpus, metrics, latency, hostile inputs |
 
 ### Running tests
 
 `TEST_DATABASE_URL` (in `.env`) must point at a **disposable** database whose name ends in `_test`;
 the test helper refuses anything else. Without it, the 8 database integration tests are **skipped**
-(the rest still run). Current counts: design-tokens 59, shared 5, api 23, web 24.
+(the rest still run). Current counts: design-tokens 59, shared 5, api 23, web 37; voice engine 44 (pytest).
 
 ## Manual configuration
 
@@ -93,6 +100,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - `WEB_ORIGIN` must exactly match the web app's origin or the browser will block API calls (CORS).
 - `NEXT_PUBLIC_API_URL` is read at **build time** by Next.js — rebuild the web app if it changes.
 - Behind a load balancer set `TRUST_PROXY=true`, otherwise rate limiting sees the proxy's IP.
+- Voice engine: Python ≥ 3.11 and `ffmpeg`/`ffprobe` on PATH; copy the `VOICE_ENGINE_*` / `NEXT_PUBLIC_VOICE_ENGINE_URL` values from `.env.example`. The engine has no authentication and must stay on localhost.
 - Nothing else requires accounts, API keys or third-party services at this stage.
 
 ## Documentation
@@ -102,6 +110,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - [Brand guidelines](docs/BRAND_GUIDELINES.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Logo specification](docs/LOGO_SPECIFICATION.md)
+- [Musical voice engine: setup, API, assessment, research, privacy, listening protocol](docs/voice-engine/README.md)
 - [Technical risks](docs/risks.md)
 - [Architecture decision records](docs/adr/)
 - [Repository audit](docs/repository-audit.md)
