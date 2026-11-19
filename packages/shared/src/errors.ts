@@ -7,6 +7,9 @@ import { z } from "zod";
 export const ERROR_CODES = [
   "VALIDATION_ERROR",
   "UNAUTHENTICATED",
+  "INVALID_CREDENTIALS",
+  "INVALID_TOKEN",
+  "EMAIL_NOT_VERIFIED",
   "FORBIDDEN",
   "NOT_FOUND",
   "CONFLICT",
@@ -21,6 +24,9 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 export const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
+  INVALID_CREDENTIALS: 401,
+  INVALID_TOKEN: 400,
+  EMAIL_NOT_VERIFIED: 403,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,

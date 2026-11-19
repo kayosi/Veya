@@ -10,7 +10,7 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | 4 | **Real-time voice reliability** — NAT traversal, mobile networks, echo, device quirks. | Calls that fail feel broken. | TURN from day one (budget bandwidth), Opus tuning, ICE restart, SFU for groups, real-device testing matrix. |
 | 5 | **Cold start** — a people-discovery network is empty at launch. | Discovery with no people has no value. | Launch in focused interest/language communities; support starting a conversation without posting. |
 | 6 | **Safety & abuse** — strangers + voice = harassment, grooming, spam. Voice is hard to moderate. | Legal liability, minors' safety, brand. | Block/report in the first messaging milestone (not later); rate limits on first-contact; consider age gating; moderation tooling and policy before public launch; evaluate audio moderation vendors. |
-| 7 | **Authentication choice is open** (own credentials vs. managed provider; email/phone/OAuth). | Security-critical, hard to change; phone/SMS has cost and abuse issues globally. | Decide in ADR before the accounts milestone; strongly consider a vetted library/provider over hand-rolled auth. |
+| 7 | **Self-hosted auth** (ADR 0011): no 2FA, CAPTCHA or breach-password check; SMTP and legal text unverified. | We own the abuse and account-takeover surface. | Tested basics; add 2FA, CAPTCHA, HIBP and a real mail provider before public launch; legal review of terms/age gate. |
 | 8 | **Rate limiter is in-memory** and per-instance. | Ineffective behind multiple instances. | Move to shared store (Redis/Postgres) when scaling beyond one instance (ADR 0008). |
 | 9 | **Brand colour contrast** — specified pairings fail WCAG AA. | Accessibility and legal exposure. | Derived shades + tests (done); needs owner sign-off (see DESIGN_SYSTEM.md §2). |
 | 10 | **Browser audio recording differences** (Safari vs. Chrome codecs, background tab throttling, permissions). | Failed/garbled recordings. | Feature-detect MediaRecorder formats, normalise server-side with FFmpeg, test on real iOS/Android devices. |
@@ -33,8 +33,7 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 
 ## Known limitations of this foundation
 
-- No authentication, so no endpoint can be protected yet and **none expose user data**.
-- `users`/`profiles` are schema-only: no API routes create or read them.
+- Authentication exists (ADR 0011) but see docs/identity.md for its limitations.
 - No Dockerfile, CI pipeline, or deployed environment.
 - Single-instance assumptions (rate limiting). No metrics/tracing yet (logs only).
 - CSP is set by helmet on the API; the **web app has no Content-Security-Policy yet** (needs nonce handling for the theme script).

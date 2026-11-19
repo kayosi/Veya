@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "@/lib/auth";
 import { formatClock } from "@/lib/compare";
+import { IdentityError, idApi } from "@/lib/identity-client";
 import { MAX_RECORD_SECONDS, useRecorder } from "@/lib/recorder";
 import {
   type ModeInfo,
@@ -32,6 +34,8 @@ function friendly(err: unknown): string {
 }
 
 export function VoiceStudio() {
+  const { status, setMe } = useAuth();
+  const signedIn = status === "signedIn";
   const recorder = useRecorder();
   const [engine, setEngine] = useState<Engine>("checking");
   const [modes, setModes] = useState<ModeInfo[]>([]);
@@ -125,6 +129,16 @@ export function VoiceStudio() {
       setStep(result ? "result" : "review");
     } finally {
       setUpdating(false);
+    }
+  }
+
+  async function setAsIntro(id: string) {
+    try {
+      const r = await idApi.importVoiceIntro(id);
+      setMe(r.user);
+      setNotice("Set as your voice introduction. You can change or remove it in your account.");
+    } catch (e) {
+      setError(e instanceof IdentityError ? e.message : friendly(e));
     }
   }
 
@@ -381,7 +395,11 @@ export function VoiceStudio() {
         </section>
       )}
 
-      <SavedList items={saved} onDelete={(id) => void removeSaved(id)} />
+      <SavedList
+        items={saved}
+        onDelete={(id) => void removeSaved(id)}
+        onUseAsIntro={signedIn ? (id) => void setAsIntro(id) : undefined}
+      />
     </div>
   );
 }

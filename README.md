@@ -8,7 +8,7 @@ VEYA is a global social network for **meeting** people, **talking** naturally an
 
 ## Status — please read
 
-This repository is the **foundation plus one prototype: the Musical Voice Engine**. No social feature exists yet.
+This repository is the **foundation plus one prototype: the Musical Voice Engine**. Accounts and profiles exist; no discovery, messaging or posting yet.
 
 | Area | State |
 | --- | --- |
@@ -16,9 +16,9 @@ This repository is the **foundation plus one prototype: the Musical Voice Engine
 | Design tokens (WCAG-tested), logo set, app icon | **Working** |
 | Web app shell, theme (light/dark/system), reusable components, `/design` preview | **Working** |
 | API (Fastify): health/readiness, error contract, validation helper, rate limit, CORS, security headers, request ids, structured logs | **Working** |
-| PostgreSQL + Drizzle migrations; `users` and `profiles` tables with constraints | **Working** (tested against real Postgres) |
-| Authentication / accounts | **Not built** (decision deferred — ADR 0006) |
-| Discovery, follows, messaging, voice, posts, feeds, notifications, moderation | **Not built** |
+| PostgreSQL + Drizzle migrations | **Working** (tested against real Postgres) |
+| Authentication, sessions, email verification, password recovery, onboarding, profiles, follow/block, privacy preferences, account deletion | **Working**, tested; SMTP, S3 storage, 2FA and legal text still to do — see [identity](docs/identity.md) |
+| Discovery, messaging, voice, posts, feeds, notifications, moderation | **Not built** |
 | **Musical Voice Engine** (`services/voice-engine`, Python): Natural / Melodic / Rhythmic / Harmonized, A/B compare, keep/reject, `/voice` page | **Working prototype, objectively measured, NOT validated with people.** Local-only, no auth. Read the [technical assessment](docs/voice-engine/technical-assessment.md) |
 | Real-time voice (WebRTC) | **Not built** (live conversation stays unprocessed by design) |
 | Object storage / media pipeline, Redis, TURN server | **Not built** (not started in docker-compose until used) |
@@ -92,7 +92,7 @@ CREATE DATABASE veya_test OWNER veya;
 
 `TEST_DATABASE_URL` (in `.env`) must point at a **disposable** database whose name ends in `_test`;
 the test helper refuses anything else. Without it, the 8 database integration tests are **skipped**
-(the rest still run). Current counts: design-tokens 59, shared 5, api 23, web 37; voice engine 44 (pytest).
+(the rest still run). Current counts: design-tokens 59, shared 5, api 162, web 45; voice engine 44 (pytest).
 
 ## Manual configuration
 
@@ -101,7 +101,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - `NEXT_PUBLIC_API_URL` is read at **build time** by Next.js — rebuild the web app if it changes.
 - Behind a load balancer set `TRUST_PROXY=true`, otherwise rate limiting sees the proxy's IP.
 - Voice engine: Python ≥ 3.11 and `ffmpeg`/`ffprobe` on PATH; copy the `VOICE_ENGINE_*` / `NEXT_PUBLIC_VOICE_ENGINE_URL` values from `.env.example`. The engine has no authentication and must stay on localhost.
-- Nothing else requires accounts, API keys or third-party services at this stage.
+- Identity: SMTP, HTTPS same-site hosting, storage and purge scheduling — see [docs/identity.md](docs/identity.md).
 
 ## Documentation
 
@@ -111,6 +111,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Logo specification](docs/LOGO_SPECIFICATION.md)
 - [Musical voice engine: setup, API, assessment, research, privacy, listening protocol](docs/voice-engine/README.md)
+- [Identity, privacy and limitations](docs/identity.md)
 - [Technical risks](docs/risks.md)
 - [Architecture decision records](docs/adr/)
 - [Repository audit](docs/repository-audit.md)

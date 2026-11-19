@@ -1,6 +1,6 @@
 # Data architecture & migration strategy
 
-**Implemented now:** `users`, `profiles` (migration `0000`). Everything else below is a **proposal**.
+**Implemented now:** `users`, `profiles` (0000); credentials, auth tokens, sessions, throttle, preferences, interests, languages, follows, blocks (0001); seeded interests (0002). Everything else below is a **proposal**.
 
 ## Conventions (enforced in `apps/api/src/db/schema/conventions.ts`)
 

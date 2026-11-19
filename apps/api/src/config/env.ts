@@ -28,9 +28,33 @@ const envSchema = z.object({
     }),
   TRUST_PROXY: boolish,
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
+
+  // ── Authentication ────────────────────────────────────────────────────
+  /** Absolute session lifetime. */
+  SESSION_MAX_AGE_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  /** A session unused for this long is dead, even before its absolute lifetime. */
+  SESSION_IDLE_DAYS: z.coerce.number().int().min(1).max(365).default(14),
+  /** Multiplies the per-route auth rate limits. 1 in production; tests raise it. */
+  AUTH_RATE_LIMIT_SCALE: z.coerce.number().int().min(1).default(1),
+  DELETION_GRACE_DAYS: z.coerce.number().int().min(0).max(365).default(30),
+
+  // ── Email ─────────────────────────────────────────────────────────────
+  /** log = prints messages (and their secret links) to the server log: DEVELOPMENT ONLY. */
+  EMAIL_TRANSPORT: z.enum(["log", "smtp", "memory"]).optional(),
+  /** e.g. smtps://user:pass@smtp.example.com:465 */
+  SMTP_URL: z.string().optional(),
+  EMAIL_FROM: z.string().default("VEYA <no-reply@localhost>"),
+
+  // ── Media storage ─────────────────────────────────────────────────────
+  /** Local disk storage for avatars and voice introductions (development / single node). */
+  STORAGE_DIR: z.string().default(".data/uploads"),
+  /** Base URL of the musical voice engine, used only to import a kept result as a voice introduction. */
+  VOICE_ENGINE_URL: z.string().optional(),
 });
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = Omit<z.infer<typeof envSchema>, "EMAIL_TRANSPORT"> & {
+  EMAIL_TRANSPORT: "log" | "smtp" | "memory";
+};
 
 export class EnvError extends Error {
   constructor(message: string) {
@@ -45,11 +69,24 @@ export class EnvError extends Error {
  */
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = envSchema.safeParse(source);
-  if (!result.success) {
-    const lines = result.error.issues.map(
-      (i) => `  - ${i.path.join(".") || "(root)"}: ${i.message}`,
-    );
-    throw new EnvError(`Invalid environment configuration:\n${lines.join("\n")}`);
+  const problems: string[] = result.success
+    ? []
+    : result.error.issues.map((i) => `  - ${i.path.join(".") || "(root)"}: ${i.message}`);
+  if (result.success) {
+    const e = result.data;
+    const transport = e.EMAIL_TRANSPORT ?? (e.NODE_ENV === "test" ? "memory" : "log");
+    if (e.NODE_ENV === "production" && transport !== "smtp") {
+      problems.push(
+        "  - EMAIL_TRANSPORT: production requires smtp (log would write secret links to logs)",
+      );
+    }
+    if (transport === "smtp" && !e.SMTP_URL)
+      problems.push("  - SMTP_URL: required when EMAIL_TRANSPORT=smtp");
+    if (e.SMTP_URL && !URL.canParse(e.SMTP_URL))
+      problems.push("  - SMTP_URL: must be a URL such as smtps://user:pass@host:465");
+    if (e.VOICE_ENGINE_URL && !URL.canParse(e.VOICE_ENGINE_URL))
+      problems.push("  - VOICE_ENGINE_URL: must be an absolute URL");
+    if (problems.length === 0) return { ...e, EMAIL_TRANSPORT: transport };
   }
-  return result.data;
+  throw new EnvError(`Invalid environment configuration:\n${problems.join("\n")}`);
 }

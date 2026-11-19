@@ -14,9 +14,12 @@ const LABEL: Record<string, string> = {
 export function SavedList({
   items,
   onDelete,
+  onUseAsIntro,
 }: {
   items: SavedItem[];
   onDelete: (id: string) => void;
+  /** Provided only when signed in. */
+  onUseAsIntro?: (id: string) => void;
 }) {
   if (items.length === 0) return null;
   return (
@@ -34,6 +37,11 @@ export function SavedList({
               <source src={audioUrl(item.audio.m4a)} type="audio/mp4" />
               <source src={audioUrl(item.audio.mp3)} type="audio/mpeg" />
             </audio>
+            {onUseAsIntro ? (
+              <Button variant="secondary" onClick={() => onUseAsIntro(item.id)}>
+                Use as my voice introduction
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               onClick={() => onDelete(item.id)}

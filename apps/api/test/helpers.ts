@@ -3,7 +3,9 @@ import { buildApp } from "../src/app";
 import { loadEnv } from "../src/config/env";
 import { createDatabase } from "../src/db/client";
 import { runMigrations } from "../src/db/migrate";
+import { MemoryEmailSender } from "../src/lib/email";
 import { createLogger } from "../src/lib/logger";
+import { MemoryStorage } from "../src/lib/storage";
 
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -22,13 +24,22 @@ export async function createTestContext(overrides: Record<string, string> = {}) 
   const env = loadEnv({
     NODE_ENV: "test",
     DATABASE_URL: TEST_DATABASE_URL,
+    WEB_ORIGIN: "http://localhost:3000",
+    // Tests register many users from one address; the dedicated rate-limit tests override this to 1.
+    AUTH_RATE_LIMIT_SCALE: "1000",
+    RATE_LIMIT_PER_MINUTE: "100000",
     ...overrides,
   });
   const { db, pool } = createDatabase(TEST_DATABASE_URL);
   await db.execute(sql`truncate table users cascade`);
-  const app = await buildApp({ env, logger: createLogger(env), db });
+  const mailer = new MemoryEmailSender();
+  const storage = new MemoryStorage();
+  const app = await buildApp({ env, logger: createLogger(env), db, mailer, storage });
   return {
     app,
+    mailer,
+    storage,
+    env,
     db,
     pool,
     async close() {

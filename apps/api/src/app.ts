@@ -1,21 +1,39 @@
 import { randomUUID } from "node:crypto";
+import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
+import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyBaseLogger, type FastifyError, type FastifyInstance } from "fastify";
 import type { Env } from "./config/env";
 import type { Database } from "./db/client";
+import type { AppContext } from "./lib/context";
+import { createEmailSender, type EmailSender } from "./lib/email";
 import { AppError, toErrorBody } from "./lib/errors";
+import { LocalStorage, type ObjectStorage } from "./lib/storage";
+import { authRoutes } from "./modules/auth/routes";
+import { cookieName, resolveSession } from "./modules/auth/session";
 import { healthRoutes } from "./modules/health/routes";
+import { meRoutes } from "./modules/me/routes";
+import { userRoutes } from "./modules/users/routes";
 
 export interface AppDeps {
   env: Env;
   logger: FastifyBaseLogger;
   db: Database;
+  /** Overridable for tests. */
+  mailer?: EmailSender;
+  storage?: ObjectStorage;
 }
 
 /** Builds the Fastify app. No listening here, so tests can use `app.inject()`. */
-export async function buildApp({ env, logger, db }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({
+  env,
+  logger,
+  db,
+  mailer,
+  storage,
+}: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: logger,
     trustProxy: env.TRUST_PROXY,
@@ -35,10 +53,29 @@ export async function buildApp({ env, logger, db }: AppDeps): Promise<FastifyIns
     credentials: true,
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   });
+  await app.register(cookie);
+  await app.register(multipart, {
+    limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 3, parts: 4 },
+  });
   await app.register(rateLimit, {
     max: env.RATE_LIMIT_PER_MINUTE,
     timeWindow: "1 minute",
     allowList: (req) => req.url === "/health", // keep liveness probes unthrottled
+  });
+
+  // ── Authentication context + CSRF defence ───────────────────────────────
+  // Browsers always send an Origin header on cross-site and on same-site unsafe requests. When a
+  // session cookie rides along, the Origin must be one of ours (SameSite=Lax is the second layer).
+  app.decorateRequest("auth", null);
+  const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+  app.addHook("onRequest", async (req) => {
+    const token = req.cookies[cookieName(env)];
+    if (UNSAFE.has(req.method)) {
+      const origin = req.headers.origin;
+      const ok = origin ? env.WEB_ORIGIN.includes(origin) : !token;
+      if (!ok) throw new AppError("FORBIDDEN", "This request came from an origin we don't trust.");
+    }
+    req.auth = token ? await resolveSession(db, env, token) : null;
   });
 
   app.addHook("onSend", async (req, reply) => {
@@ -76,6 +113,17 @@ export async function buildApp({ env, logger, db }: AppDeps): Promise<FastifyIns
   });
 
   await app.register(healthRoutes, { db });
+
+  const ctx: AppContext = {
+    env,
+    db,
+    log: logger,
+    mailer: mailer ?? createEmailSender(env, logger),
+    storage: storage ?? new LocalStorage(env.STORAGE_DIR),
+  };
+  await app.register(authRoutes, ctx);
+  await app.register(meRoutes, ctx);
+  await app.register(userRoutes, ctx);
 
   return app;
 }

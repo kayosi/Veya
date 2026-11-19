@@ -5,8 +5,9 @@ import "@/styles/theme.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
-import { HomeIcon, MicIcon, SwatchIcon } from "@/components/Icons";
+import { HomeIcon, MicIcon, SwatchIcon, UserIcon } from "@/components/Icons";
 import type { NavItem } from "@/components/Nav";
+import { AuthProvider } from "@/lib/auth";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
@@ -30,6 +31,7 @@ export const viewport: Viewport = {
 const NAV: readonly NavItem[] = [
   { href: "/", label: "Home", icon: <HomeIcon /> },
   { href: "/voice", label: "Voice", icon: <MicIcon /> },
+  { href: "/settings", label: "You", icon: <UserIcon /> },
   { href: "/design", label: "Design", icon: <SwatchIcon /> },
 ];
 
@@ -42,7 +44,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
-        <AppShell nav={NAV}>{children}</AppShell>
+        <AuthProvider>
+          <AppShell nav={NAV}>{children}</AppShell>
+        </AuthProvider>
       </body>
     </html>
   );
