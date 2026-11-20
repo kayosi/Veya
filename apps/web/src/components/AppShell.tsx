@@ -20,7 +20,7 @@ export function AppShell({ nav, children }: { nav: readonly NavItem[]; children:
         <Link href="/" className={styles.brand} aria-label="VEYA home">
           <Logo height={28} />
         </Link>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.75rem" }}>
+        <span className={styles.tools}>
           <HeaderAccount />
           <ThemeToggle />
         </span>

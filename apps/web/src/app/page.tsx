@@ -1,4 +1,5 @@
 import { ApiStatus } from "@/components/ApiStatus";
+import { ButtonLink } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { LogoSymbol } from "@/components/Logo";
 import { Waveform } from "@/components/Waveform";
@@ -43,6 +44,9 @@ export default function HomePage() {
           VEYA is a place to meet people, talk the way you actually talk, and express yourself —
           with your own voice, or with a musical one.
         </p>
+        <div>
+          <ButtonLink href="/meet">Meet people</ButtonLink>
+        </div>
         <div className={styles.waves} aria-hidden="true">
           <Waveform kind="natural" seed="veya-hello" progress={0.55} />
           <Waveform kind="musical" seed="veya-song" progress={0.3} />

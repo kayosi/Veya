@@ -1,5 +1,9 @@
 import type {
+  AvailabilityDto,
+  DiscoverCard,
   InterestDto,
+  InvitationBox,
+  InvitationDto,
   MeDto,
   Page,
   PersonCard,
@@ -157,6 +161,25 @@ export const idApi = {
   usernameAvailable: (u: string) =>
     call<{ available: boolean }>("GET", `/v1/usernames/${encodeURIComponent(u)}/available`),
   interests: () => call<{ items: InterestDto[] }>("GET", "/v1/interests"),
+  discover: (query: Record<string, string | undefined>) => {
+    const qs = new URLSearchParams(
+      Object.entries(query).filter((e): e is [string, string] => Boolean(e[1])),
+    ).toString();
+    return call<Page<DiscoverCard>>("GET", `/v1/discover${qs ? `?${qs}` : ""}`);
+  },
+  availability: () => call<{ availability: AvailabilityDto }>("GET", "/v1/me/availability"),
+  updateAvailability: (patch: Record<string, unknown>) =>
+    call<{ availability: AvailabilityDto }>("PATCH", "/v1/me/availability", patch),
+  invite: (body: { username: string; note?: string; topic?: string }) =>
+    call<{ invitation: InvitationDto }>("POST", "/v1/invitations", body),
+  invitations: (box: InvitationBox, cursor?: string) =>
+    call<Page<InvitationDto>>(
+      "GET",
+      `/v1/invitations?box=${box}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    ),
+  invitationSummary: () => call<{ received: number }>("GET", "/v1/invitations/summary"),
+  answerInvitation: (id: string, action: "accept" | "decline" | "cancel") =>
+    call<void>("POST", `/v1/invitations/${encodeURIComponent(id)}/${action}`),
   profile: (username: string) =>
     call<{ profile: ProfileDto }>("GET", `/v1/users/${encodeURIComponent(username)}`),
   follow: (u: string) =>

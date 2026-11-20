@@ -1,0 +1,16 @@
+# 0012 — MEET: people discovery, availability and invitations
+
+**Status:** accepted. Implemented in Prompt 4.
+
+## Decisions
+1. **Explainable ranking, no model.** Candidates are scored with a fixed points table (`modules/meet/discovery.ts`, `SCORE`): shared interests (3 each, max 5), shared languages (4 each, max 2), mutual connections (2 each, max 5), their stated topic matching my interests (3 each, max 2), available now (3), open to meeting (2), same country (1, or 3 if I prefer it), new member (1). Ties break by id, so order is stable and pages never repeat or skip. Every point maps to a **reason** returned with the card and shown to the viewer ("You both like Music"). No engagement data, no AI service, no cost per request.
+2. **Eligibility is one written rule** (`eligibleForDiscovery`). The SQL implements it and a 54-combination test compares the two, so they cannot drift. A card shows bio and interests, so followers-only profiles appear only to approved followers; hidden-from-discovery, blocked (either way), unfinished, suspended and deleted accounts never appear.
+3. **Availability is consent-gated.** `shared=false` (default) means no field is visible, filterable or used for ranking. Withdrawing consent also ends "available now". "Available now" lasts 30 min–4 h and expires on its own. Preferred languages are private ranking input and are never returned.
+4. **Location:** country only, shown and matched only when both people chose to show it; a country filter finds only people who share theirs. No endpoint accepts coordinates (strict schemas, tested).
+5. **Invitations** (`invitations` table). One live invitation per pair, **either direction**, enforced by a unique index on `(least(a,b), greatest(a,b)) where status='pending'`, so concurrent requests cannot create duplicates. Expire after 7 days (lazy on read, plus the maintenance job). Block cancels pending invitations; the recipient's `whoCanInvite` is enforced; refusals for blocked, hidden, unfinished and deleted people look like "not found".
+6. **Harassment limits:** 5 invitations/day for accounts under 24 h, 15/day otherwise; 10 waiting at once; a decline blocks re-inviting that person for 30 days, an expiry for 7 days, a cancel for 24 h; 5 declines within 7 days pauses sending. Sender locks (`pg_advisory_xact_lock`) make the caps exact under concurrency. Notes are ≤140 chars, no links or hidden characters. Sending requires a verified email and a finished profile. Declined invitations quietly leave the sender's list, and the sender is never told why a re-invite is refused beyond "not right now".
+7. **Acceptance creates no conversation yet.** Conversations are Prompt 5+. An accepted invitation is recorded and listed for both people; the UI says plainly that messaging arrives later.
+
+## Consequences
+* Discovery computes scores for every eligible profile per request: p50 ≈ 280 ms at 10,000 people (measured, see docs/meet.md). Fine for launch; at roughly 50k+ people a candidate pre-filter (shared interest/language index, materialised scores) is needed.
+* Meet reads the identity tables (profiles, follows, blocks, preferences) directly in SQL for speed, and the users module calls two tiny helpers in meet (cancel-on-block, profile availability). This is a deliberate, documented exception to the service-interface rule.

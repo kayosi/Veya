@@ -1,0 +1,21 @@
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.signIn {
+  font-weight: 600;
+  color: var(--color-text-link);
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* On phones the avatar opens the profile, and "Sign out" lives in Account; the header stays uncluttered. */
+.signOut {
+  display: none;
+}
+@media (min-width: 48rem) {
+  .signOut {
+    display: inline-flex;
+  }
+}

@@ -16,7 +16,9 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | 10 | **Browser audio recording differences** (Safari vs. Chrome codecs, background tab throttling, permissions). | Failed/garbled recordings. | Feature-detect MediaRecorder formats, normalise server-side with FFmpeg, test on real iOS/Android devices. |
 | 11 | **Global/low-bandwidth reach** — heavy pages and large media exclude users. | Core product requirement. | Small JS budget, compressed audio renditions, resumable uploads, offline-tolerant UI states. |
 | 12 | **Toolchain bleeding edge** — Next 16, React 19, TypeScript 7, Vitest 5, Zod 4, Biome 2 pinned exactly. | Ecosystem gaps, churn. | Exact version pins and lockfile; revisit on upgrades. |
-| 13 | **Modular monolith erosion** — modules reaching into each other's tables. | Defeats the reason for the pattern. | Service-interface rule (architecture.md); add an import-boundary lint rule when the second module lands. |
+| 13 | **Modular monolith erosion** — modules reaching into each other's tables. | Defeats the reason for the pattern. | Service-interface rule (architecture.md); add an import-boundary lint rule. **Known exception:** Meet reads identity tables in SQL and identity calls two meet helpers (ADR 0012). |
+| 15 | **Discovery cost grows linearly** with eligible people (≈280 ms p50 at 10k, measured). | Slow feed and DB load at scale. | Candidate pre-filter / materialised scores before ~50k people (ADR 0012). |
+| 16 | **Invitation abuse via many accounts.** | Caps are per account. | Verified email, route limits, decline pause; add CAPTCHA/phone or device signals and reporting before public launch. |
 | 14 | **Scope creep into "a collection of features".** | Product discipline rule. | Each feature must map to MEET, TALK or EXPRESS; roadmap order in architecture.md. |
 
 ## Voice-engine risks (added with the prototype)

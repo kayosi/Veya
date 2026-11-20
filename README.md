@@ -8,7 +8,7 @@ VEYA is a global social network for **meeting** people, **talking** naturally an
 
 ## Status — please read
 
-This repository is the **foundation plus one prototype: the Musical Voice Engine**. Accounts and profiles exist; no discovery, messaging or posting yet.
+This repository is the **foundation plus one prototype: the Musical Voice Engine**. Accounts, profiles, people discovery and invitations exist; no messaging, voice conversations or posting yet.
 
 | Area | State |
 | --- | --- |
@@ -17,6 +17,7 @@ This repository is the **foundation plus one prototype: the Musical Voice Engine
 | Web app shell, theme (light/dark/system), reusable components, `/design` preview | **Working** |
 | API (Fastify): health/readiness, error contract, validation helper, rate limit, CORS, security headers, request ids, structured logs | **Working** |
 | PostgreSQL + Drizzle migrations | **Working** (tested against real Postgres) |
+| **MEET:** explainable people discovery, consent-based availability, invitations with anti-harassment limits | **Working**, tested (55 API + 8 web tests, browser-run); communities, notifications and conversations are not built — see [meet](docs/meet.md) |
 | Authentication, sessions, email verification, password recovery, onboarding, profiles, follow/block, privacy preferences, account deletion | **Working**, tested; SMTP, S3 storage, 2FA and legal text still to do — see [identity](docs/identity.md) |
 | Discovery, messaging, voice, posts, feeds, notifications, moderation | **Not built** |
 | **Musical Voice Engine** (`services/voice-engine`, Python): Natural / Melodic / Rhythmic / Harmonized, A/B compare, keep/reject, `/voice` page | **Working prototype, objectively measured, NOT validated with people.** Local-only, no auth. Read the [technical assessment](docs/voice-engine/technical-assessment.md) |
@@ -92,7 +93,7 @@ CREATE DATABASE veya_test OWNER veya;
 
 `TEST_DATABASE_URL` (in `.env`) must point at a **disposable** database whose name ends in `_test`;
 the test helper refuses anything else. Without it, the 8 database integration tests are **skipped**
-(the rest still run). Current counts: design-tokens 59, shared 5, api 162, web 45; voice engine 44 (pytest).
+(the rest still run). Current counts: design-tokens 59, shared 5, api 217, web 53; voice engine 44 (pytest).
 
 ## Manual configuration
 
@@ -112,6 +113,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - [Logo specification](docs/LOGO_SPECIFICATION.md)
 - [Musical voice engine: setup, API, assessment, research, privacy, listening protocol](docs/voice-engine/README.md)
 - [Identity, privacy and limitations](docs/identity.md)
+- [MEET: discovery and invitations](docs/meet.md)
 - [Technical risks](docs/risks.md)
 - [Architecture decision records](docs/adr/)
 - [Repository audit](docs/repository-audit.md)

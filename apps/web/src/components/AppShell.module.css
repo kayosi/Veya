@@ -27,6 +27,11 @@
   background: color-mix(in srgb, var(--color-bg-canvas) 88%, transparent);
   backdrop-filter: blur(10px);
 }
+.tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
 .brand {
   display: inline-flex;
   color: var(--color-text-primary);

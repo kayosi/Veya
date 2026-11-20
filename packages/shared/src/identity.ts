@@ -196,6 +196,8 @@ export interface Relationship {
   blocked: boolean;
   canMessage: boolean;
   canInvite: boolean;
+  /** A live (pending) invitation between us, if any. Present only when relevant to the viewer. */
+  invitation?: { id: string; direction: "sent" | "received" } | null;
 }
 export interface ProfileDto extends PersonCard {
   /** limited = only the card is visible because of the person's privacy settings. */
@@ -207,6 +209,13 @@ export interface ProfileDto extends PersonCard {
   openTo?: string[];
   countryCode?: string | null;
   voiceIntro?: VoiceIntroDto | null;
+  /** Present only if this person chose to share their availability. */
+  availability?: {
+    openToMeeting: boolean;
+    openToGroups: boolean;
+    topics: string[];
+    availableNow: boolean;
+  } | null;
   counts?: { followers: number; following: number };
   shareUrl: string;
   relationship: Relationship | null;

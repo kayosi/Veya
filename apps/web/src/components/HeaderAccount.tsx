@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { mediaSrc } from "@/lib/identity-client";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
+import styles from "./HeaderAccount.module.css";
 
 export function HeaderAccount() {
   const { status, me, logout } = useAuth();
@@ -13,18 +14,19 @@ export function HeaderAccount() {
   if (status === "loading") return null;
   if (status !== "signedIn" || !me) {
     return (
-      <Link href="/login" style={{ fontWeight: 600 }}>
+      <Link href="/login" className={styles.signIn}>
         Sign in
       </Link>
     );
   }
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}>
+    <span className={styles.account}>
       <Link href={`/u/${me.profile.username}`} aria-label="Your profile">
         <Avatar name={me.profile.displayName} src={mediaSrc(me.profile.avatarUrl)} size="sm" />
       </Link>
       <Button
         variant="ghost"
+        className={styles.signOut}
         onClick={async () => {
           await logout();
           router.replace("/");

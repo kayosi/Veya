@@ -115,3 +115,6 @@ Target: containerised API + worker + web on a managed platform, managed PostgreS
 
 ## Identity module (built in Prompt 3)
 `apps/api/src/modules/{auth,users,me}` provide accounts, sessions, profiles, follows/blocks and preferences. `auth` owns credentials and sessions; `users` owns profiles and the single access-rule module `visibility.ts`; other modules must call these services, never read their tables. Media goes through an `ObjectStorage` interface (local disk now) and email through an `EmailSender` interface. See [ADR 0011](adr/0011-authentication-and-identity.md) and [identity.md](identity.md).
+
+## Meet module (built in Prompt 4)
+`apps/api/src/modules/meet`: `discovery.ts` (eligibility rule, scoring, reasons), `availability.ts` (consent-gated signals), `invitations.ts` (lifecycle, cooldowns, caps), `pair.ts` (cancel-on-block, maintenance), `routes.ts`. See [ADR 0012](adr/0012-meet-discovery-and-invitations.md) and [meet.md](meet.md).

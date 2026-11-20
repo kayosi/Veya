@@ -25,6 +25,8 @@ import { newToken } from "../../lib/crypto";
 import { AppError } from "../../lib/errors";
 import { processAvatar, processVoiceIntro } from "../../lib/media";
 import { isReservedUsername } from "../auth/usernames";
+import { publicAvailability } from "../meet/availability";
+import { cancelPendingInvitations } from "../meet/pair";
 import {
   type Access,
   contactAllowed,
@@ -436,6 +438,17 @@ export function createUserService(ctx: AppContext) {
             }
           : null;
       dto.counts = { followers: c.followers, following: c.following };
+      dto.availability = await publicAvailability(db, row.p.userId);
+    }
+    if (relationship) {
+      const inv = await db.execute<{ id: string; sender_id: string }>(
+        sql`select id, sender_id from invitations where status = 'pending' and expires_at > now()
+            and ((sender_id = ${viewerId} and recipient_id = ${row.p.userId}) or (sender_id = ${row.p.userId} and recipient_id = ${viewerId})) limit 1`,
+      );
+      const i = inv.rows[0];
+      relationship.invitation = i
+        ? { id: i.id, direction: i.sender_id === viewerId ? "sent" : "received" }
+        : null;
     }
     return { dto, access };
   }
@@ -589,6 +602,7 @@ export function createUserService(ctx: AppContext) {
       await tx.execute(
         sql`delete from follows where (follower_id = ${meId} and followee_id = ${row.p.userId}) or (follower_id = ${row.p.userId} and followee_id = ${meId})`,
       );
+      await cancelPendingInvitations(tx, meId, row.p.userId);
     });
   }
   async function unblock(meId: string, username: string): Promise<void> {
@@ -626,6 +640,7 @@ export function createUserService(ctx: AppContext) {
     unblock,
     updatePreferences,
     findByUsername,
+    relation,
   };
 }
 export type UserService = ReturnType<typeof createUserService>;

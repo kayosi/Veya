@@ -15,6 +15,7 @@ import { authRoutes } from "./modules/auth/routes";
 import { cookieName, resolveSession } from "./modules/auth/session";
 import { healthRoutes } from "./modules/health/routes";
 import { meRoutes } from "./modules/me/routes";
+import { meetRoutes } from "./modules/meet/routes";
 import { userRoutes } from "./modules/users/routes";
 
 export interface AppDeps {
@@ -124,6 +125,7 @@ export async function buildApp({
   await app.register(authRoutes, ctx);
   await app.register(meRoutes, ctx);
   await app.register(userRoutes, ctx);
+  await app.register(meetRoutes, ctx);
 
   return app;
 }

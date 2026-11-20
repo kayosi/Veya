@@ -10,6 +10,7 @@ import { countryName, languageName, OPEN_TO_LABELS } from "@/lib/reference-data"
 import { Avatar } from "../Avatar";
 import { Button, ButtonLink } from "../Button";
 import { Chip } from "../Chip";
+import { InviteSheet } from "../meet/InviteSheet";
 import { StatePanel } from "../StatePanel";
 import styles from "./identity.module.css";
 
@@ -27,6 +28,7 @@ export function ProfileView({ username }: { username: string }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [inviting, setInviting] = useState(false);
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -174,10 +176,67 @@ export function ProfileView({ username }: { username: string }) {
                 Follow
               </Button>
             )}
+            {!p.isSelf && signedIn && rel ? (
+              rel.invitation?.direction === "received" ? (
+                <>
+                  <Button
+                    loading={busy}
+                    onClick={() =>
+                      act(
+                        () =>
+                          idApi.answerInvitation((rel.invitation as { id: string }).id, "accept"),
+                        "Invitation accepted.",
+                      )
+                    }
+                  >
+                    Accept invitation
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      act(() =>
+                        idApi.answerInvitation((rel.invitation as { id: string }).id, "decline"),
+                      )
+                    }
+                  >
+                    Not now
+                  </Button>
+                </>
+              ) : rel.invitation?.direction === "sent" ? (
+                <Button
+                  variant="secondary"
+                  loading={busy}
+                  onClick={() =>
+                    act(
+                      () => idApi.answerInvitation((rel.invitation as { id: string }).id, "cancel"),
+                      "Invitation cancelled.",
+                    )
+                  }
+                >
+                  Invitation sent · Cancel
+                </Button>
+              ) : rel.canInvite ? (
+                <Button onClick={() => setInviting(true)}>Say hello</Button>
+              ) : null
+            ) : null}
             <Button variant="ghost" onClick={share}>
               Share profile
             </Button>
           </div>
+          {inviting ? (
+            <InviteSheet
+              username={username}
+              firstName={p.displayName.split(" ")[0] ?? p.displayName}
+              topics={(p.interests ?? []).filter((i) => me?.profile.interests.includes(i))}
+              label={label}
+              onCancel={() => setInviting(false)}
+              onSent={() => {
+                setInviting(false);
+                setNote("Invitation sent.");
+                void fetchProfile();
+              }}
+            />
+          ) : null}
           {note ? (
             <p className={styles.muted} role="status">
               {note}
@@ -218,6 +277,29 @@ export function ProfileView({ username }: { username: string }) {
                 preload="none"
                 src={mediaSrc(p.voiceIntro.url)}
               />
+            </section>
+          ) : null}
+          {p.availability &&
+          (p.availability.availableNow ||
+            p.availability.openToMeeting ||
+            p.availability.openToGroups ||
+            p.availability.topics.length) ? (
+            <section className={styles.section} aria-label="Availability">
+              <h2 className={styles.sectionTitle}>Open to talk</h2>
+              <div className={styles.chips}>
+                {p.availability.availableNow ? <Chip tone="connection">Available now</Chip> : null}
+                {p.availability.openToMeeting ? (
+                  <Chip tone="connection">Meeting new people</Chip>
+                ) : null}
+                {p.availability.openToGroups ? (
+                  <Chip tone="connection">Group discussions</Chip>
+                ) : null}
+                {p.availability.topics.map((t) => (
+                  <Chip key={t} tone="expressive">
+                    {label(t)}
+                  </Chip>
+                ))}
+              </div>
             </section>
           ) : null}
           {p.languages?.length || p.interests?.length || p.openTo?.length ? (
