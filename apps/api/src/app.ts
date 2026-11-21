@@ -16,6 +16,8 @@ import { cookieName, resolveSession } from "./modules/auth/session";
 import { healthRoutes } from "./modules/health/routes";
 import { meRoutes } from "./modules/me/routes";
 import { meetRoutes } from "./modules/meet/routes";
+import { Hub } from "./modules/talk/hub";
+import { talkRoutes } from "./modules/talk/routes";
 import { userRoutes } from "./modules/users/routes";
 
 export interface AppDeps {
@@ -25,6 +27,7 @@ export interface AppDeps {
   /** Overridable for tests. */
   mailer?: EmailSender;
   storage?: ObjectStorage;
+  hub?: Hub;
 }
 
 /** Builds the Fastify app. No listening here, so tests can use `app.inject()`. */
@@ -34,6 +37,7 @@ export async function buildApp({
   db,
   mailer,
   storage,
+  hub,
 }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: logger,
@@ -121,11 +125,14 @@ export async function buildApp({
     log: logger,
     mailer: mailer ?? createEmailSender(env, logger),
     storage: storage ?? new LocalStorage(env.STORAGE_DIR),
+    hub: hub ?? new Hub(),
+    afterBlock: [],
   };
   await app.register(authRoutes, ctx);
   await app.register(meRoutes, ctx);
   await app.register(userRoutes, ctx);
   await app.register(meetRoutes, ctx);
+  await app.register(talkRoutes, ctx);
 
   return app;
 }

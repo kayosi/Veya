@@ -132,6 +132,11 @@ export function PreferencesForm({
             onChange={(v) => set("notifyMessages", v)}
           />
           <CheckboxField
+            label="Let people see when I've read their messages (you only see theirs if you share yours)"
+            checked={p.sendReadReceipts}
+            onChange={(v) => set("sendReadReceipts", v)}
+          />
+          <CheckboxField
             label="Conversation invitations"
             checked={p.notifyInvites}
             onChange={(v) => set("notifyInvites", v)}

@@ -19,6 +19,10 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | 13 | **Modular monolith erosion** — modules reaching into each other's tables. | Defeats the reason for the pattern. | Service-interface rule (architecture.md); add an import-boundary lint rule. **Known exception:** Meet reads identity tables in SQL and identity calls two meet helpers (ADR 0012). |
 | 15 | **Discovery cost grows linearly** with eligible people (≈280 ms p50 at 10k, measured). | Slow feed and DB load at scale. | Candidate pre-filter / materialised scores before ~50k people (ADR 0012). |
 | 16 | **Invitation abuse via many accounts.** | Caps are per account. | Verified email, route limits, decline pause; add CAPTCHA/phone or device signals and reporting before public launch. |
+| 17 | **Calls beyond one machine are unverified.** TURN, NAT traversal, mobile networks, Safari/Firefox and latency/loss quality were not tested (docs/talk.md). | A call that works on localhost can still fail for real users. | Deploy coturn, test on real devices/networks before launch; validate the quality thresholds. |
+| 18 | **Single-instance realtime** — in-memory hub, call timers and rate limits. | A second API instance would miss events and double-run timers. | Postgres LISTEN/NOTIFY or Redis fan-out and a shared timer owner before scaling out (ADR 0013). |
+| 19 | **No E2EE; messages and voice stored readable by operators.** | Privacy expectations for private conversations. | Say so in the UI (done); access controls and retention (done); consider E2EE only as a separate, tested project. |
+| 20 | **Unbounded voice-message storage** and no moderation console. | Cost grows forever; reports pile up unread. | Decide retention before launch; S3/R2 adapter; build a minimal moderation view (docs/talk.md). |
 | 14 | **Scope creep into "a collection of features".** | Product discipline rule. | Each feature must map to MEET, TALK or EXPRESS; roadmap order in architecture.md. |
 
 ## Voice-engine risks (added with the prototype)

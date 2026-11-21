@@ -29,7 +29,7 @@ Cost is linear in eligible people. Not measured: concurrent load, a remote datab
 
 ## Not built / limitations
 * **Communities** (requested as a discovery signal) do not exist yet; no signal uses them. Topics (availability) and interests stand in for them. This is a roadmap item, not a hidden feature.
-* **Accepting an invitation does not open a conversation** (messaging and voice come next). Notifications for invitations don't exist; the badge appears only when the page is open. The `notifyInvites` preference is stored but nothing is sent.
+* Accepting an invitation opens an established conversation in Talk (Prompt 5). Notifications for invitations don't exist; the badge appears only when the page is open. The `notifyInvites` preference is stored but nothing is sent.
 * Ranking is a first, hand-tuned table; weights are not validated with real users. Language "match" means a shared language code, not proficiency.
 * Scoring is O(eligible people) per request (see above); no cache, no pre-filter.
 * Mutual-connection counts reveal that people you follow follow the candidate (those follow lists are already public to signed-in users); only public/members profiles count.

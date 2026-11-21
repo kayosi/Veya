@@ -141,6 +141,8 @@ export const updatePreferencesSchema = z
     notifyNewFollower: z.boolean(),
     notifyFollowRequest: z.boolean(),
     notifyMessages: z.boolean(),
+    /** Show others when I've read their messages, and see when they've read mine. */
+    sendReadReceipts: z.boolean(),
     notifyInvites: z.boolean(),
     notifyProductEmail: z.boolean(),
   })

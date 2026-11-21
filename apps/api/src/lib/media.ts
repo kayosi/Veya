@@ -63,7 +63,10 @@ const FFMPEG_FORMAT: Record<string, string> = {
  * over-long clips are rejected. The demuxer is forced from the sniffed type so ffmpeg never follows
  * playlists or other references inside an uploaded file.
  */
-export async function processVoiceIntro(input: Buffer): Promise<{ data: Buffer; seconds: number }> {
+export async function processVoiceIntro(
+  input: Buffer,
+  maxSeconds: number = MAX_VOICE_INTRO_SECONDS,
+): Promise<{ data: Buffer; seconds: number }> {
   if (input.length === 0 || input.length > MAX_AUDIO_BYTES) {
     throw new AppError("PAYLOAD_TOO_LARGE", "That recording is too large.");
   }
@@ -107,11 +110,8 @@ export async function processVoiceIntro(input: Buffer): Promise<{ data: Buffer; 
       throw new AppError("VALIDATION_ERROR", "That file must contain audio only.");
     if (!Number.isFinite(duration) || duration < 1)
       throw new AppError("VALIDATION_ERROR", "That recording is too short.");
-    if (duration > MAX_VOICE_INTRO_SECONDS + 1) {
-      throw new AppError(
-        "VALIDATION_ERROR",
-        `Keep your introduction under ${MAX_VOICE_INTRO_SECONDS} seconds.`,
-      );
+    if (duration > maxSeconds + 1) {
+      throw new AppError("VALIDATION_ERROR", `Keep it under ${maxSeconds} seconds.`);
     }
     try {
       await run(
@@ -128,7 +128,7 @@ export async function processVoiceIntro(input: Buffer): Promise<{ data: Buffer; 
           "-map_metadata",
           "-1",
           "-t",
-          String(MAX_VOICE_INTRO_SECONDS),
+          String(maxSeconds),
           "-ac",
           "1",
           "-ar",
@@ -146,7 +146,7 @@ export async function processVoiceIntro(input: Buffer): Promise<{ data: Buffer; 
     }
     return {
       data: await readFile(outPath),
-      seconds: Math.min(Math.round(duration), MAX_VOICE_INTRO_SECONDS),
+      seconds: Math.min(Math.round(duration), maxSeconds),
     };
   } finally {
     await rm(dir, { recursive: true, force: true });

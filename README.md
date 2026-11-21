@@ -17,12 +17,13 @@ This repository is the **foundation plus one prototype: the Musical Voice Engine
 | Web app shell, theme (light/dark/system), reusable components, `/design` preview | **Working** |
 | API (Fastify): health/readiness, error contract, validation helper, rate limit, CORS, security headers, request ids, structured logs | **Working** |
 | PostgreSQL + Drizzle migrations | **Working** (tested against real Postgres) |
-| **MEET:** explainable people discovery, consent-based availability, invitations with anti-harassment limits | **Working**, tested (55 API + 8 web tests, browser-run); communities, notifications and conversations are not built — see [meet](docs/meet.md) |
+| **MEET:** explainable people discovery, consent-based availability, invitations with anti-harassment limits | **Working**, tested (55 API + 8 web tests, browser-run); communities and notifications are not built — see [meet](docs/meet.md) |
 | Authentication, sessions, email verification, password recovery, onboarding, profiles, follow/block, privacy preferences, account deletion | **Working**, tested; SMTP, S3 storage, 2FA and legal text still to do — see [identity](docs/identity.md) |
-| Discovery, messaging, voice, posts, feeds, notifications, moderation | **Not built** |
+| **TALK:** private messages (text, natural and musical voice), small groups, read status, block/report, **live 1:1 voice calls (WebRTC)** with mute, reconnect, quality indicator, missed calls and history | **Working**, tested (51 API integration tests incl. real WebSocket clients; 28/28 checks with two real browsers). Calls verified on one machine only — **no TURN, internet or mobile test**; no group calls, no push notifications, **no end-to-end encryption**; see [talk](docs/talk.md) |
+| Posts, feeds, notifications, moderation console | **Not built** |
 | **Musical Voice Engine** (`services/voice-engine`, Python): Natural / Melodic / Rhythmic / Harmonized, A/B compare, keep/reject, `/voice` page | **Working prototype, objectively measured, NOT validated with people.** Local-only, no auth. Read the [technical assessment](docs/voice-engine/technical-assessment.md) |
-| Real-time voice (WebRTC) | **Not built** (live conversation stays unprocessed by design) |
-| Object storage / media pipeline, Redis, TURN server | **Not built** (not started in docker-compose until used) |
+| Real-time voice (WebRTC) | **1:1 working** (unprocessed by design); **group calls not built** — see [talk](docs/talk.md#live-group-calls-not-built-evaluation) |
+| Object storage (S3/R2) adapter, Redis, TURN server | **Not built / not deployed** (local disk storage; coturn is configured by env only) |
 | Dockerfiles / CI / production deployment | **Not built** |
 
 The waveforms on the home and `/design` pages are visual placeholders. The only place audio is recorded or played is the `/voice` prototype, which needs the voice engine running (`pnpm voice:setup`, `pnpm voice:dev`) and sends audio only to that local service.
@@ -114,6 +115,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - [Musical voice engine: setup, API, assessment, research, privacy, listening protocol](docs/voice-engine/README.md)
 - [Identity, privacy and limitations](docs/identity.md)
 - [MEET: discovery and invitations](docs/meet.md)
+- [TALK: messaging, groups, live calls, cost and test results](docs/talk.md)
 - [Technical risks](docs/risks.md)
 - [Architecture decision records](docs/adr/)
 - [Repository audit](docs/repository-audit.md)

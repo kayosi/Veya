@@ -1,0 +1,291 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.muted {
+  color: var(--color-text-secondary);
+  font-size: var(--text-small-size);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  color: inherit;
+  text-decoration: none;
+  min-height: var(--touch-target);
+}
+.item:hover {
+  border-color: var(--color-border-strong);
+}
+.item:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snippet {
+  color: var(--color-text-secondary);
+  font-size: var(--text-small-size);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.unread {
+  min-width: 1.35rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-action-primary);
+  color: var(--color-text-on-action);
+  font-size: var(--text-caption-size);
+  line-height: 1.35rem;
+  text-align: center;
+}
+.tag {
+  font-size: var(--text-caption-size);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+}
+.tagMusical {
+  border-color: var(--color-accent-expressive);
+  color: var(--color-accent-expressive-text);
+}
+.tabs {
+  display: flex;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.tab {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: var(--space-3) var(--space-1);
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+.tabOn {
+  color: var(--color-text-primary);
+  border-bottom-color: var(--color-accent-brand);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+}
+.input {
+  font: inherit;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  min-height: var(--touch-target);
+  width: 100%;
+  box-sizing: border-box;
+}
+.error {
+  color: var(--color-feedback-danger);
+  font-size: var(--text-small-size);
+}
+
+/* Thread */
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 60vh;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  position: sticky;
+  top: 0;
+  background: var(--color-bg-canvas, var(--color-bg-surface));
+  padding: var(--space-2) 0;
+  z-index: 1;
+}
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1;
+}
+.day {
+  align-self: center;
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  margin: var(--space-2) 0;
+}
+.bubble {
+  max-width: min(32rem, 85%);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.mine {
+  align-self: flex-end;
+  background: var(--color-action-primary);
+  color: var(--color-text-on-action);
+  border-color: transparent;
+}
+.deleted {
+  font-style: italic;
+  opacity: 0.7;
+  background: transparent;
+}
+.meta {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-caption-size);
+  color: var(--color-text-secondary);
+  margin-top: var(--space-1);
+}
+.mine .meta {
+  color: inherit;
+  opacity: 0.85;
+}
+.who {
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  margin-bottom: var(--space-1);
+}
+.audio {
+  width: 100%;
+  min-width: 14rem;
+}
+.composer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  background: var(--color-bg-canvas, var(--color-bg-surface));
+}
+.composerRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+.menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Calls */
+.call {
+  position: fixed;
+  inset: auto var(--space-4) var(--space-4) var(--space-4);
+  z-index: 50;
+  max-width: 26rem;
+  margin-inline: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.callStatus {
+  font-weight: 600;
+}
+.quality {
+  font-size: var(--text-caption-size);
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: var(--radius-full);
+  background: var(--color-text-secondary);
+}
+.q-good .dot {
+  background: var(--color-accent-connection);
+}
+.q-fair .dot {
+  background: var(--color-accent-expressive);
+}
+.q-poor .dot {
+  background: var(--color-feedback-danger);
+}
+.callActions {
+  display: flex;
+  gap: var(--space-3);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.headerRow h1 {
+  flex: 1 1 100%;
+  margin: 0;
+}
+@media (min-width: 30rem) {
+  .headerRow h1 {
+    flex: 1;
+  }
+}
+/* On phones the bottom navigation is fixed: keep the call panel above it. */
+@media (max-width: 47.99rem) {
+  .call {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}

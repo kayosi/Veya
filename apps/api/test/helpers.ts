@@ -6,6 +6,7 @@ import { runMigrations } from "../src/db/migrate";
 import { MemoryEmailSender } from "../src/lib/email";
 import { createLogger } from "../src/lib/logger";
 import { MemoryStorage } from "../src/lib/storage";
+import { Hub } from "../src/modules/talk/hub";
 
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -34,11 +35,13 @@ export async function createTestContext(overrides: Record<string, string> = {}) 
   await db.execute(sql`truncate table users cascade`);
   const mailer = new MemoryEmailSender();
   const storage = new MemoryStorage();
-  const app = await buildApp({ env, logger: createLogger(env), db, mailer, storage });
+  const hub = new Hub();
+  const app = await buildApp({ env, logger: createLogger(env), db, mailer, storage, hub });
   return {
     app,
     mailer,
     storage,
+    hub,
     env,
     db,
     pool,

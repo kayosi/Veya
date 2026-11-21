@@ -91,3 +91,9 @@ export const CompassIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="m15.5 8.5-2 5-5 2 2-5z" />
   </Icon>
 );
+
+export const ChatIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M4 5h16v11H9l-5 4z" />
+  </Icon>
+);

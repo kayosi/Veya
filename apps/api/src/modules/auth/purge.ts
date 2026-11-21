@@ -23,6 +23,11 @@ export async function purgeAccounts(
 
   for (const u of due) {
     for (const key of [u.avatar, u.voice]) if (key) await ctx.storage.delete(key);
+    // Their voice messages go with them (the other person loses those messages too: docs/talk.md).
+    const sent = await ctx.db.execute<{ voice_key: string }>(
+      sql`select voice_key from messages where sender_id = ${u.id} and voice_key is not null`,
+    );
+    for (const m of sent.rows) await ctx.storage.delete(m.voice_key);
     await ctx.db.delete(users).where(eq(users.id, u.id));
   }
   await ctx.db.delete(authTokens).where(lt(authTokens.expiresAt, new Date(now.getTime() - DAY)));

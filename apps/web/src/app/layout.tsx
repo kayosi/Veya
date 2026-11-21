@@ -5,9 +5,12 @@ import "@/styles/theme.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
-import { CompassIcon, HomeIcon, MicIcon, SwatchIcon, UserIcon } from "@/components/Icons";
+import { ChatIcon, CompassIcon, HomeIcon, MicIcon, SwatchIcon, UserIcon } from "@/components/Icons";
 import type { NavItem } from "@/components/Nav";
+import { CallPanel } from "@/components/talk/CallPanel";
 import { AuthProvider } from "@/lib/auth";
+import { CallProvider } from "@/lib/call";
+import { RealtimeProvider } from "@/lib/realtime";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
@@ -31,6 +34,7 @@ export const viewport: Viewport = {
 const NAV: readonly NavItem[] = [
   { href: "/", label: "Home", icon: <HomeIcon /> },
   { href: "/meet", label: "Meet", icon: <CompassIcon /> },
+  { href: "/talk", label: "Talk", icon: <ChatIcon /> },
   { href: "/voice", label: "Voice", icon: <MicIcon /> },
   { href: "/settings", label: "You", icon: <UserIcon /> },
   { href: "/design", label: "Design", icon: <SwatchIcon /> },
@@ -46,7 +50,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <AuthProvider>
-          <AppShell nav={NAV}>{children}</AppShell>
+          <RealtimeProvider>
+            <CallProvider>
+              <AppShell nav={NAV}>{children}</AppShell>
+              <CallPanel />
+            </CallProvider>
+          </RealtimeProvider>
         </AuthProvider>
       </body>
     </html>

@@ -37,7 +37,7 @@ interface ErrorBody {
   error?: { code?: string; message?: string; issues?: { path?: string; message?: string }[] };
 }
 
-async function call<T>(
+export async function call<T>(
   method: string,
   path: string,
   body?: unknown,

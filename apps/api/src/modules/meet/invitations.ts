@@ -15,6 +15,7 @@ import {
 import { sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { AppError } from "../../lib/errors";
+import { ensureDirectConversation } from "../talk/direct";
 import type { UserService } from "../users/service";
 import { type ContactPolicy, contactAllowed, resolveAccess } from "../users/visibility";
 
@@ -253,6 +254,9 @@ export function createInvitationService(
       where id = ${id} and ${side} = ${userId} and status = 'pending' and expires_at > now()`);
     if ((done.rowCount ?? 0) === 0)
       throw new AppError("CONFLICT", "This invitation is no longer open.");
+    // Accepting opens the conversation (established: calls are allowed from the start).
+    if (action === "accept")
+      await ensureDirectConversation(db, inv.sender_id, inv.recipient_id, true);
   }
 
   const cursorOf = (at: Date, id: string) =>

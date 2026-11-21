@@ -392,6 +392,7 @@ d("profiles, onboarding and media (integration)", () => {
         notifyMessages: false,
         notifyInvites: false,
         notifyProductEmail: true,
+        sendReadReceipts: false,
       };
       expect((await p.client.patch("/v1/me/preferences", next)).json().preferences).toEqual(next);
       expect((await p.client.get("/v1/me/preferences")).json().preferences).toEqual(next);

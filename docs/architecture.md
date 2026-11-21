@@ -118,3 +118,6 @@ Target: containerised API + worker + web on a managed platform, managed PostgreS
 
 ## Meet module (built in Prompt 4)
 `apps/api/src/modules/meet`: `discovery.ts` (eligibility rule, scoring, reasons), `availability.ts` (consent-gated signals), `invitations.ts` (lifecycle, cooldowns, caps), `pair.ts` (cancel-on-block, maintenance), `routes.ts`. See [ADR 0012](adr/0012-meet-discovery-and-invitations.md) and [meet.md](meet.md).
+
+## Talk module (built in Prompt 5)
+`apps/api/src/modules/talk`: `service.ts` (conversations, messages, read state, deletion, audio), `groups.ts` (membership and roles), `calls.ts` (call state machine, signaling relay, ICE/TURN credentials, timers), `reports.ts` and `maintenance.ts` (evidence, retention), `hub.ts` (in-memory realtime fan-out, single instance), `routes.ts` (HTTP + the `/v1/realtime` WebSocket). The web app has one `RealtimeProvider` (socket with backoff) and one `CallProvider` (WebRTC) mounted in the root layout. See [ADR 0013](adr/0013-talk-messaging-and-live-calls.md) and [talk.md](talk.md).

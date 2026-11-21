@@ -172,8 +172,7 @@ export function InvitationsInbox({
                 <p className={styles.fine}>
                   Connected
                   {inv.respondedAt ? ` on ${new Date(inv.respondedAt).toLocaleDateString()}` : ""}.
-                  Messages and voice conversations arrive in a later release. For now you can visit
-                  their profile or follow each other.
+                  <Link href={`/talk/open?u=${inv.person.username}`}>Open the conversation</Link>
                 </p>
               ) : null}
             </li>

@@ -81,3 +81,6 @@ media_assets                                   (storage key, mime, bytes, durati
    every environment has identical values.
 7. **Deletion & retention:** account deletion must remove or anonymise every personal row and
    stored object (including voice). Define it per table when the table is created.
+
+## TALK tables (migration 0004, as built)
+`conversations` (direct | group; unique `direct_key` for one chat per pair; `established`), `conversation_members` (role, status, `joined_seq`/`cleared_seq`/`last_read_seq`, muted, archived), `messages` (identity `seq` for ordering and paging, `client_id` for idempotent retries, tombstones via `deleted_at`), `message_hides` (delete for me), `calls` (state machine; partial unique indexes allow one live call per person per role), `reports` (snapshot + optional evidence copy). There is no separate `voice_recordings` link for messages: the audio key is on the message row (`messages/{conversationId}/{messageId}.mp3`). `user_preferences.send_read_receipts` was added. Retention and deletion rules are in [talk.md](talk.md#deletion-and-retention).

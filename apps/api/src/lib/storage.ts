@@ -12,7 +12,8 @@ export interface ObjectStorage {
   delete(key: string): Promise<void>;
 }
 
-const KEY_RE = /^(avatars|voice-intros)\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{16,64}\.(webp|mp3)$/;
+const KEY_RE =
+  /^(avatars|voice-intros|messages|evidence)\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{16,64}\.(webp|mp3)$/;
 
 export class LocalStorage implements ObjectStorage {
   private readonly root: string;

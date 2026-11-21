@@ -50,6 +50,14 @@ const envSchema = z.object({
   STORAGE_DIR: z.string().default(".data/uploads"),
   /** Base URL of the musical voice engine, used only to import a kept result as a voice introduction. */
   VOICE_ENGINE_URL: z.string().optional(),
+  /** Live calls. Comma-separated stun:/turn: URLs. Without any, calls only work on the same network. */
+  STUN_URLS: z.string().optional(),
+  TURN_URLS: z.string().optional(),
+  /** Shared secret with coturn (`static-auth-secret`). Credentials handed to clients are short-lived HMACs of it. */
+  TURN_SECRET: z.string().min(16).optional(),
+  TURN_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(3600),
+  /** Seconds a call survives its peer's signaling connection being gone before it is ended as "network". */
+  CALL_PEER_GRACE_SECONDS: z.coerce.number().int().min(1).max(300).default(30),
 });
 
 export type Env = Omit<z.infer<typeof envSchema>, "EMAIL_TRANSPORT"> & {
@@ -86,6 +94,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       problems.push("  - SMTP_URL: must be a URL such as smtps://user:pass@host:465");
     if (e.VOICE_ENGINE_URL && !URL.canParse(e.VOICE_ENGINE_URL))
       problems.push("  - VOICE_ENGINE_URL: must be an absolute URL");
+    if (e.TURN_URLS && !e.TURN_SECRET)
+      problems.push("  - TURN_SECRET: required when TURN_URLS is set");
     if (problems.length === 0) return { ...e, EMAIL_TRANSPORT: transport };
   }
   throw new EnvError(`Invalid environment configuration:\n${problems.join("\n")}`);

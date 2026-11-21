@@ -25,6 +25,8 @@ export const userPreferences = pgTable(
     notifyFollowRequest: boolean("notify_follow_request").notNull().default(true),
     notifyMessages: boolean("notify_messages").notNull().default(true),
     notifyInvites: boolean("notify_invites").notNull().default(true),
+    /** Read receipts are mutual: they are shown only when both people have this on. */
+    sendReadReceipts: boolean("send_read_receipts").notNull().default(true),
     /** Marketing/product email is opt-in. Security email cannot be switched off. */
     notifyProductEmail: boolean("notify_product_email").notNull().default(false),
     createdAt: createdAt(),

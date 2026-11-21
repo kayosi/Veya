@@ -24,19 +24,30 @@ export type RecorderState =
   | { status: "error"; message: string };
 
 /** Turns the DOM's cryptic microphone errors into messages a person can act on. */
-export function describeMicError(err: unknown): string {
-  const name = err instanceof DOMException ? err.name : "";
+export function describeMicError(
+  err: unknown,
+  purpose: "recording" | "call" = "recording",
+): string {
+  // Not `instanceof DOMException`: the name is what browsers agree on.
+  const name =
+    typeof err === "object" && err !== null && "name" in err
+      ? String((err as { name: unknown }).name)
+      : "";
   switch (name) {
     case "NotAllowedError":
     case "SecurityError":
       return "Microphone access is blocked. Allow it in your browser's site settings, then try again.";
     case "NotFoundError":
     case "OverconstrainedError":
-      return "We couldn't find a microphone. Plug one in, or upload a recording instead.";
+      return purpose === "call"
+        ? "We couldn't find a microphone. Plug one in and try again."
+        : "We couldn't find a microphone. Plug one in, or upload a recording instead.";
     case "NotReadableError":
       return "Your microphone is being used by another app. Close it and try again.";
     default:
-      return "We couldn't start recording. You can upload a recording instead.";
+      return purpose === "call"
+        ? "We couldn't start your microphone, so the call can't start."
+        : "We couldn't start recording. You can upload a recording instead.";
   }
 }
 

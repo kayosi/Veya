@@ -24,6 +24,7 @@ import { type AppContext, appUrl } from "../../lib/context";
 import { newToken } from "../../lib/crypto";
 import { AppError } from "../../lib/errors";
 import { processAvatar, processVoiceIntro } from "../../lib/media";
+import { fetchSavedMusicalAudio } from "../../lib/voice-engine";
 import { isReservedUsername } from "../auth/usernames";
 import { publicAvailability } from "../meet/availability";
 import { cancelPendingInvitations } from "../meet/pair";
@@ -187,6 +188,7 @@ export function createUserService(ctx: AppContext) {
         notifyMessages: prefs.notifyMessages,
         notifyInvites: prefs.notifyInvites,
         notifyProductEmail: prefs.notifyProductEmail,
+        sendReadReceipts: prefs.sendReadReceipts,
       },
     };
   }
@@ -343,29 +345,7 @@ export function createUserService(ctx: AppContext) {
   }
   /** Imports a result the person kept in the musical voice studio. Marked "musical" so listeners know. */
   async function importVoiceIntro(userId: string, savedId: string): Promise<void> {
-    if (!env.VOICE_ENGINE_URL)
-      throw new AppError("SERVICE_UNAVAILABLE", "The musical voice studio isn't connected.");
-    let buf: Buffer;
-    try {
-      const res = await fetch(new URL(`/v1/saved/${savedId}/audio.mp3`, env.VOICE_ENGINE_URL), {
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (res.status === 404)
-        throw new AppError("NOT_FOUND", "We couldn't find that saved recording.");
-      if (!res.ok)
-        throw new AppError(
-          "SERVICE_UNAVAILABLE",
-          "The musical voice studio isn't available right now.",
-        );
-      buf = Buffer.from(await res.arrayBuffer());
-    } catch (err) {
-      if (err instanceof AppError) throw err;
-      throw new AppError(
-        "SERVICE_UNAVAILABLE",
-        "The musical voice studio isn't available right now.",
-      );
-    }
-    await setVoiceIntro(userId, buf, "musical");
+    await setVoiceIntro(userId, await fetchSavedMusicalAudio(env, savedId), "musical");
   }
 
   // ── Public views ───────────────────────────────────────────────────────
@@ -604,6 +584,8 @@ export function createUserService(ctx: AppContext) {
       );
       await cancelPendingInvitations(tx, meId, row.p.userId);
     });
+    for (const hook of ctx.afterBlock)
+      await hook(meId, row.p.userId).catch((e) => ctx.log.error({ err: e }, "afterBlock"));
   }
   async function unblock(meId: string, username: string): Promise<void> {
     const row = await findByUsername(username);
