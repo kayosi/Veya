@@ -10,6 +10,7 @@ import { countryName, languageName, OPEN_TO_LABELS } from "@/lib/reference-data"
 import { Avatar } from "../Avatar";
 import { Button, ButtonLink } from "../Button";
 import { Chip } from "../Chip";
+import { PostList } from "../express/FeedPage";
 import { InviteSheet } from "../meet/InviteSheet";
 import { StatePanel } from "../StatePanel";
 import styles from "./identity.module.css";
@@ -340,12 +341,20 @@ export function ProfileView({ username }: { username: string }) {
               ) : null}
             </section>
           ) : null}
-          <StatePanel
-            compact
-            kind="empty"
-            title="No public posts yet"
-            description="Voice posts and videos arrive in a later release."
-          />
+          <section className={styles.section} aria-label="Posts">
+            <h2 className={styles.sectionTitle}>Posts</h2>
+            <PostList
+              scope="user"
+              username={p.username}
+              signedIn={signedIn}
+              empty={{
+                title: "No posts yet",
+                description: p.isSelf
+                  ? "Share something with your voice, words or a short video."
+                  : `${p.displayName} hasn't shared anything you can see yet.`,
+              }}
+            />
+          </section>
         </>
       )}
 

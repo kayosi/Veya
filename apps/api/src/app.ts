@@ -10,9 +10,11 @@ import type { Database } from "./db/client";
 import type { AppContext } from "./lib/context";
 import { createEmailSender, type EmailSender } from "./lib/email";
 import { AppError, toErrorBody } from "./lib/errors";
-import { LocalStorage, type ObjectStorage } from "./lib/storage";
+import { createStorage, type ObjectStorage } from "./lib/storage";
 import { authRoutes } from "./modules/auth/routes";
 import { cookieName, resolveSession } from "./modules/auth/session";
+import { expressRoutes } from "./modules/express/routes";
+import { type ExpressService, expressFor } from "./modules/express/service";
 import { healthRoutes } from "./modules/health/routes";
 import { meRoutes } from "./modules/me/routes";
 import { meetRoutes } from "./modules/meet/routes";
@@ -124,15 +126,24 @@ export async function buildApp({
     db,
     log: logger,
     mailer: mailer ?? createEmailSender(env, logger),
-    storage: storage ?? new LocalStorage(env.STORAGE_DIR),
+    storage: storage ?? (await createStorage(env)),
     hub: hub ?? new Hub(),
     afterBlock: [],
   };
+  // Exposed so tests and shutdown code can wait for background video jobs.
+  app.decorate("express", expressFor(ctx));
   await app.register(authRoutes, ctx);
   await app.register(meRoutes, ctx);
   await app.register(userRoutes, ctx);
   await app.register(meetRoutes, ctx);
   await app.register(talkRoutes, ctx);
+  await app.register(expressRoutes, ctx);
 
   return app;
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    express: ExpressService;
+  }
 }

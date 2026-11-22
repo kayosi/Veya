@@ -69,7 +69,7 @@ export const talkApi = {
     call<void>("POST", `/v1/groups/${id}/${accept ? "accept" : "decline"}`),
 
   report: (p: {
-    target: "user" | "message" | "conversation";
+    target: "user" | "message" | "conversation" | "post";
     id: string;
     reason: ReportReason;
     details?: string;

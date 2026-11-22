@@ -80,7 +80,7 @@ export const REPORT_REASONS = [
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export const createReportSchema = z
   .object({
-    target: z.enum(["user", "message", "conversation"]),
+    target: z.enum(["user", "message", "conversation", "post"]),
     /** username for "user"; message id for "message"; conversation id for "conversation". */
     id: z.string().min(1).max(64),
     reason: z.enum(REPORT_REASONS),

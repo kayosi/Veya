@@ -8,7 +8,7 @@ VEYA is a global social network for **meeting** people, **talking** naturally an
 
 ## Status — please read
 
-This repository is the **foundation plus one prototype: the Musical Voice Engine**. Accounts, profiles, people discovery and invitations exist; no messaging, voice conversations or posting yet.
+This repository is the **foundation plus one prototype: the Musical Voice Engine**. Accounts, profiles, people discovery and invitations exist; messaging, live 1:1 calls and public posting now exist (see below); notifications and a moderation console do not.
 
 | Area | State |
 | --- | --- |
@@ -20,10 +20,11 @@ This repository is the **foundation plus one prototype: the Musical Voice Engine
 | **MEET:** explainable people discovery, consent-based availability, invitations with anti-harassment limits | **Working**, tested (55 API + 8 web tests, browser-run); communities and notifications are not built — see [meet](docs/meet.md) |
 | Authentication, sessions, email verification, password recovery, onboarding, profiles, follow/block, privacy preferences, account deletion | **Working**, tested; SMTP, S3 storage, 2FA and legal text still to do — see [identity](docs/identity.md) |
 | **TALK:** private messages (text, natural and musical voice), small groups, read status, block/report, **live 1:1 voice calls (WebRTC)** with mute, reconnect, quality indicator, missed calls and history | **Working**, tested (51 API integration tests incl. real WebSocket clients; 28/28 checks with two real browsers). Calls verified on one machine only — **no TURN, internet or mobile test**; no group calls, no push notifications, **no end-to-end encryption**; see [talk](docs/talk.md) |
-| Posts, feeds, notifications, moderation console | **Not built** |
+| **EXPRESS:** voice posts (natural or musical from the engine, preview first), text posts with drafts and photo, video posts (upload, progress, transcode, poster), threaded voice/text replies, audiences, chronological feeds, delete, report | **Working**, tested (API integration incl. real ffmpeg video, web unit, 31/31 real-browser checks incl. the real voice engine). S3 adapter **tested only against a stub**; no notifications, no captions/transcripts, no resumable upload, in-process video queue; see [express](docs/express.md) |
+| Notifications, moderation console | **Not built** |
 | **Musical Voice Engine** (`services/voice-engine`, Python): Natural / Melodic / Rhythmic / Harmonized, A/B compare, keep/reject, `/voice` page | **Working prototype, objectively measured, NOT validated with people.** Local-only, no auth. Read the [technical assessment](docs/voice-engine/technical-assessment.md) |
 | Real-time voice (WebRTC) | **1:1 working** (unprocessed by design); **group calls not built** — see [talk](docs/talk.md#live-group-calls-not-built-evaluation) |
-| Object storage (S3/R2) adapter, Redis, TURN server | **Not built / not deployed** (local disk storage; coturn is configured by env only) |
+| Object storage | Local disk by default; **S3-compatible adapter implemented, unverified against a real bucket**. Redis and TURN server: not deployed (coturn is configured by env only) |
 | Dockerfiles / CI / production deployment | **Not built** |
 
 The waveforms on the home and `/design` pages are visual placeholders. The only place audio is recorded or played is the `/voice` prototype, which needs the voice engine running (`pnpm voice:setup`, `pnpm voice:dev`) and sends audio only to that local service.
@@ -103,6 +104,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - `NEXT_PUBLIC_API_URL` is read at **build time** by Next.js — rebuild the web app if it changes.
 - Behind a load balancer set `TRUST_PROXY=true`, otherwise rate limiting sees the proxy's IP.
 - Voice engine: Python ≥ 3.11 and `ffmpeg`/`ffprobe` on PATH; copy the `VOICE_ENGINE_*` / `NEXT_PUBLIC_VOICE_ENGINE_URL` values from `.env.example`. The engine has no authentication and must stay on localhost.
+- Express: ffmpeg with libx264/AAC on the API host; `VIDEO_CONCURRENCY`, `STORAGE_DRIVER`/`S3_*`; see [docs/express.md](docs/express.md#manual-configuration).
 - Identity: SMTP, HTTPS same-site hosting, storage and purge scheduling — see [docs/identity.md](docs/identity.md).
 
 ## Documentation
@@ -116,6 +118,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - [Identity, privacy and limitations](docs/identity.md)
 - [MEET: discovery and invitations](docs/meet.md)
 - [TALK: messaging, groups, live calls, cost and test results](docs/talk.md)
+- [EXPRESS: posts, replies, media, privacy, limits and test results](docs/express.md)
 - [Technical risks](docs/risks.md)
 - [Architecture decision records](docs/adr/)
 - [Repository audit](docs/repository-audit.md)

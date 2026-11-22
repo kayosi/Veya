@@ -51,7 +51,7 @@ export function describeMicError(
   }
 }
 
-export function useRecorder() {
+export function useRecorder(maxSeconds: number = MAX_RECORD_SECONDS) {
   const [state, setState] = useState<RecorderState>({ status: "idle" });
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -114,14 +114,14 @@ export function useRecorder() {
       setState({ status: "recording", seconds: 0 });
       timerRef.current = window.setInterval(() => {
         const seconds = (Date.now() - startedAt) / 1000;
-        if (seconds >= MAX_RECORD_SECONDS) stop();
+        if (seconds >= maxSeconds) stop();
         else setState({ status: "recording", seconds });
       }, 200);
     } catch (err) {
       cleanup();
       setState({ status: "error", message: describeMicError(err) });
     }
-  }, [cleanup, stop]);
+  }, [cleanup, stop, maxSeconds]);
 
   const reset = useCallback(() => {
     cleanup();

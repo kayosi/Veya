@@ -5,7 +5,7 @@ import "@/styles/theme.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
-import { ChatIcon, CompassIcon, HomeIcon, MicIcon, SwatchIcon, UserIcon } from "@/components/Icons";
+import { ChatIcon, CompassIcon, HomeIcon, MicIcon, SparkIcon, UserIcon } from "@/components/Icons";
 import type { NavItem } from "@/components/Nav";
 import { CallPanel } from "@/components/talk/CallPanel";
 import { AuthProvider } from "@/lib/auth";
@@ -35,9 +35,9 @@ const NAV: readonly NavItem[] = [
   { href: "/", label: "Home", icon: <HomeIcon /> },
   { href: "/meet", label: "Meet", icon: <CompassIcon /> },
   { href: "/talk", label: "Talk", icon: <ChatIcon /> },
-  { href: "/voice", label: "Voice", icon: <MicIcon /> },
+  { href: "/express", label: "Express", icon: <SparkIcon /> },
+  { href: "/voice", label: "Studio", icon: <MicIcon /> },
   { href: "/settings", label: "You", icon: <UserIcon /> },
-  { href: "/design", label: "Design", icon: <SwatchIcon /> },
 ];
 
 export default function RootLayout({ children }: { children: ReactNode }) {

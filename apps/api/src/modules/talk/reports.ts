@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { AppContext } from "../../lib/context";
 import { AppError } from "../../lib/errors";
+import type { ExpressService } from "../express/service";
 import type { UserService } from "../users/service";
 import type { MessageRow } from "./core";
 import type { TalkService } from "./service";
@@ -17,7 +18,12 @@ export const REPORT_RETENTION_DAYS = 365;
  * Reports keep a SNAPSHOT of what was reported (text, or a copy of a voice message) so evidence survives the
  * sender deleting it. There is no moderation console yet: reports are rows an operator reads (docs/talk.md).
  */
-export function createReportService(ctx: AppContext, users: UserService, talk: TalkService) {
+export function createReportService(
+  ctx: AppContext,
+  users: UserService,
+  talk: TalkService,
+  posts: ExpressService,
+) {
   const { db, storage } = ctx;
 
   async function create(me: string, input: ReportInput): Promise<{ id: string }> {
@@ -33,6 +39,8 @@ export function createReportService(ctx: AppContext, users: UserService, talk: T
     let targetUser: string | null = null;
     let messageId: string | null = null;
     let conversationId: string | null = null;
+    let postId: string | null = null;
+    let copyExt = "mp3";
     let snapshot: Record<string, unknown> = {};
     let copyFrom: string | null = null;
     let blockUsername: string | null = null;
@@ -75,6 +83,19 @@ export function createReportService(ctx: AppContext, users: UserService, talk: T
         sql`select handle from profiles where user_id = ${m.sender_id}`,
       );
       blockUsername = sender.rows[0]?.handle ?? null;
+    } else if (input.target === "post") {
+      const f = await posts.forReport(me, input.id);
+      targetUser = f.row.author_id;
+      postId = f.row.id;
+      snapshot = f.snapshot;
+      if (f.copyKey) {
+        copyFrom = f.copyKey;
+        copyExt = f.copyKey.split(".").pop() ?? "mp3";
+      }
+      const a = await db.execute<{ handle: string }>(
+        sql`select handle from profiles where user_id = ${f.row.author_id}`,
+      );
+      blockUsername = a.rows[0]?.handle ?? null;
     } else {
       const c = await talk.load(me, input.id).catch(() => {
         throw new AppError("NOT_FOUND", "That conversation doesn't exist.");
@@ -101,21 +122,21 @@ export function createReportService(ctx: AppContext, users: UserService, talk: T
     const dup = await db.execute<{ id: string }>(sql`
       select id from reports where reporter_id = ${me} and target_type = ${input.target}
         and created_at > now() - interval '1 day'
-        and coalesce(message_id::text, conversation_id::text, target_user_id::text) = ${messageId ?? conversationId ?? targetUser}
+        and coalesce(post_id::text, message_id::text, conversation_id::text, target_user_id::text) = ${postId ?? messageId ?? conversationId ?? targetUser}
       limit 1`);
     const id = dup.rows[0]?.id ?? randomUUID();
     if (!dup.rows[0]) {
       let evidenceKey: string | null = null;
-      if (copyFrom && messageId) {
+      if (copyFrom && (messageId || postId)) {
         const data = await storage.get(copyFrom);
         if (data) {
-          evidenceKey = `evidence/${id}/${messageId}.mp3`;
+          evidenceKey = `evidence/${id}/${messageId ?? postId}.${copyExt}`;
           await storage.put(evidenceKey, data);
         }
       }
       await db.execute(sql`
-        insert into reports (id, reporter_id, target_type, target_user_id, message_id, conversation_id, reason, details, snapshot, evidence_key)
-        values (${id}, ${me}, ${input.target}, ${targetUser}, ${messageId}, ${conversationId}, ${input.reason},
+        insert into reports (id, reporter_id, target_type, target_user_id, message_id, conversation_id, post_id, reason, details, snapshot, evidence_key)
+        values (${id}, ${me}, ${input.target}, ${targetUser}, ${messageId}, ${conversationId}, ${postId}, ${input.reason},
                 ${input.details ?? null}, ${JSON.stringify(snapshot)}::jsonb, ${evidenceKey})`);
     }
     if (input.block && blockUsername) await users.block(me, blockUsername);

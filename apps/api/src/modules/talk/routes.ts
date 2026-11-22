@@ -22,6 +22,7 @@ import { AppError, validate } from "../../lib/errors";
 import { HOUR, limit, MIN } from "../../lib/limits";
 import { parseRange } from "../../lib/media";
 import { authGuard } from "../auth/session";
+import { expressFor } from "../express/service";
 import { createUserService } from "../users/service";
 import { createCallService } from "./calls";
 import { createGroupService } from "./groups";
@@ -45,7 +46,7 @@ export async function talkRoutes(app: FastifyInstance, ctx: AppContext) {
   const users = createUserService(ctx);
   const talk = createTalkService(ctx, users);
   const groups = createGroupService(ctx, users, talk);
-  const reports = createReportService(ctx, users, talk);
+  const reports = createReportService(ctx, users, talk, expressFor(ctx));
   const calls = createCallService(ctx, talk);
   ctx.afterBlock.push((a, b) => calls.endBetween(a, b));
 

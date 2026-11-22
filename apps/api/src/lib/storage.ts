@@ -12,8 +12,8 @@ export interface ObjectStorage {
   delete(key: string): Promise<void>;
 }
 
-const KEY_RE =
-  /^(avatars|voice-intros|messages|evidence)\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{16,64}\.(webp|mp3)$/;
+export const KEY_RE =
+  /^(avatars|voice-intros|messages|evidence|posts)\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{16,64}\.(webp|mp3|mp4)$/;
 
 export class LocalStorage implements ObjectStorage {
   private readonly root: string;
@@ -56,4 +56,26 @@ export class MemoryStorage implements ObjectStorage {
   async delete(key: string) {
     this.files.delete(key);
   }
+}
+
+/** Picks the driver from configuration. `local` is for development and a single node. */
+export async function createStorage(env: {
+  STORAGE_DRIVER: "local" | "s3";
+  STORAGE_DIR: string;
+  S3_BUCKET?: string | undefined;
+  S3_REGION: string;
+  S3_ENDPOINT?: string | undefined;
+  S3_FORCE_PATH_STYLE: boolean;
+  S3_PREFIX?: string | undefined;
+}): Promise<ObjectStorage> {
+  if (env.STORAGE_DRIVER === "local") return new LocalStorage(env.STORAGE_DIR);
+  if (!env.S3_BUCKET) throw new Error("STORAGE_DRIVER=s3 needs S3_BUCKET.");
+  const { S3Storage } = await import("./storage-s3");
+  return new S3Storage({
+    bucket: env.S3_BUCKET,
+    region: env.S3_REGION,
+    endpoint: env.S3_ENDPOINT,
+    forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    prefix: env.S3_PREFIX,
+  });
 }

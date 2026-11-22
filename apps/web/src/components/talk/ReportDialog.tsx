@@ -24,7 +24,7 @@ export function ReportDialog({
   username,
   onClose,
 }: {
-  target: "user" | "message" | "conversation";
+  target: "user" | "message" | "conversation" | "post";
   id: string;
   /** Lets the person also block this account. */
   username?: string;

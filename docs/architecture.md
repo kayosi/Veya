@@ -121,3 +121,6 @@ Target: containerised API + worker + web on a managed platform, managed PostgreS
 
 ## Talk module (built in Prompt 5)
 `apps/api/src/modules/talk`: `service.ts` (conversations, messages, read state, deletion, audio), `groups.ts` (membership and roles), `calls.ts` (call state machine, signaling relay, ICE/TURN credentials, timers), `reports.ts` and `maintenance.ts` (evidence, retention), `hub.ts` (in-memory realtime fan-out, single instance), `routes.ts` (HTTP + the `/v1/realtime` WebSocket). The web app has one `RealtimeProvider` (socket with backoff) and one `CallProvider` (WebRTC) mounted in the root layout. See [ADR 0013](adr/0013-talk-messaging-and-live-calls.md) and [talk.md](talk.md).
+
+## EXPRESS module
+`apps/api/src/modules/express`: `access.ts` (the single visibility predicate), `service.ts` (feeds, posts, replies, voice import, video intake and background transcoding, deletion, media), `routes.ts`, `maintenance.ts` (purge and stuck-upload sweep). Shared helpers: `lib/video.ts` (sniff, probe, transcode, bounded job queue), `lib/media.ts` (audio/image processing), `lib/storage.ts` + `lib/storage-s3.ts` (pluggable object storage). The web app adds `/express`, `/express/new` and `/p/[id]`, and shows posts on profiles. See [ADR 0014](adr/0014-express-publishing-and-media.md) and [express.md](express.md).

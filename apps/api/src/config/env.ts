@@ -48,8 +48,20 @@ const envSchema = z.object({
   // ── Media storage ─────────────────────────────────────────────────────
   /** Local disk storage for avatars and voice introductions (development / single node). */
   STORAGE_DIR: z.string().default(".data/uploads"),
+  /** `local` (disk, dev / single node) or `s3` (any S3-compatible service; credentials via the AWS SDK chain). */
+  STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
+  S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().default("auto"),
+  /** Only for S3-compatible services such as Cloudflare R2 or MinIO. */
+  S3_ENDPOINT: z.url().optional(),
+  S3_FORCE_PATH_STYLE: z.stringbool().default(false),
+  S3_PREFIX: z.string().max(64).optional(),
   /** Base URL of the musical voice engine, used only to import a kept result as a voice introduction. */
   VOICE_ENGINE_URL: z.string().optional(),
+  /** Videos transcoded at once. ffmpeg is CPU-heavy: keep this at or below the cores you can spare. */
+  VIDEO_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
+  /** Videos allowed to wait for a free worker before new uploads are refused with 503. */
+  VIDEO_QUEUE_MAX: z.coerce.number().int().min(0).max(100).default(8),
   /** Live calls. Comma-separated stun:/turn: URLs. Without any, calls only work on the same network. */
   STUN_URLS: z.string().optional(),
   TURN_URLS: z.string().optional(),

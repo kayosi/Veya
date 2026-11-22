@@ -1,6 +1,7 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 import { authThrottle, authTokens, profiles, users } from "../../db/schema";
 import type { AppContext } from "../../lib/context";
+import { purgeAuthorPosts } from "../express/maintenance";
 import { purgeDeadSessions } from "./session";
 
 const DAY = 86_400_000;
@@ -28,6 +29,8 @@ export async function purgeAccounts(
       sql`select voice_key from messages where sender_id = ${u.id} and voice_key is not null`,
     );
     for (const m of sent.rows) await ctx.storage.delete(m.voice_key);
+    // Their public posts, replies and videos go with them.
+    await purgeAuthorPosts(ctx, u.id);
     await ctx.db.delete(users).where(eq(users.id, u.id));
   }
   await ctx.db.delete(authTokens).where(lt(authTokens.expiresAt, new Date(now.getTime() - DAY)));

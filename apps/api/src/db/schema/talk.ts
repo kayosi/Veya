@@ -205,6 +205,8 @@ export const reports = pgTable(
     targetUserId: uuid("target_user_id").references(() => users.id, { onDelete: "set null" }),
     messageId: uuid("message_id"),
     conversationId: uuid("conversation_id"),
+    /** Reported post (no FK: the report must outlive a deleted post). */
+    postId: uuid("post_id"),
     reason: text("reason").notNull(),
     details: text("details"),
     snapshot: jsonb("snapshot"),
@@ -215,7 +217,10 @@ export const reports = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    check("reports_target_check", sql`${t.targetType} in ('user', 'message', 'conversation')`),
+    check(
+      "reports_target_check",
+      sql`${t.targetType} in ('user', 'message', 'conversation', 'post')`,
+    ),
     check(
       "reports_status_check",
       sql`${t.status} in ('open', 'reviewed', 'actioned', 'dismissed')`,

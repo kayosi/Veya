@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { MAX_VOICE_INTRO_SECONDS } from "@veya/shared";
+import { MAX_POST_IMAGE_BYTES, MAX_VOICE_INTRO_SECONDS } from "@veya/shared";
 import sharp from "sharp";
 import { AppError } from "./errors";
 
@@ -12,6 +12,8 @@ const run = promisify(execFile);
 
 export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
+/** Public voice posts run up to 3 minutes, so the raw upload (e.g. a WAV) may be larger than a message. */
+export const MAX_POST_AUDIO_BYTES = 16 * 1024 * 1024;
 
 /**
  * Re-encodes any accepted photo to a 512×512 WebP. Re-encoding is the security control:
@@ -31,6 +33,31 @@ export async function processAvatar(input: Buffer): Promise<Buffer> {
     if ((meta.pages ?? 1) > 1)
       throw new AppError("VALIDATION_ERROR", "Animated images aren't supported.");
     return await img.rotate().resize(512, 512, { fit: "cover" }).webp({ quality: 82 }).toBuffer(); // no withMetadata(): EXIF is dropped
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw new AppError("VALIDATION_ERROR", "We couldn't read that image. Try another photo.");
+  }
+}
+
+/** A photo attached to a text post: re-encoded to WebP, longest side 1280, EXIF/GPS dropped. */
+export async function processPostImage(
+  input: Buffer,
+): Promise<{ data: Buffer; width: number; height: number }> {
+  if (input.length === 0 || input.length > MAX_POST_IMAGE_BYTES)
+    throw new AppError("PAYLOAD_TOO_LARGE", "Choose a photo under 8 MB.");
+  try {
+    const img = sharp(input, { limitInputPixels: 60_000_000, failOn: "error" });
+    const meta = await img.metadata();
+    if (!meta.format || !["jpeg", "png", "webp"].includes(meta.format))
+      throw new AppError("VALIDATION_ERROR", "Use a JPEG, PNG or WebP photo.");
+    if ((meta.pages ?? 1) > 1)
+      throw new AppError("VALIDATION_ERROR", "Animated images aren't supported.");
+    const { data, info } = await img
+      .rotate()
+      .resize(1280, 1280, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 80 })
+      .toBuffer({ resolveWithObject: true });
+    return { data, width: info.width, height: info.height };
   } catch (err) {
     if (err instanceof AppError) throw err;
     throw new AppError("VALIDATION_ERROR", "We couldn't read that image. Try another photo.");
@@ -66,8 +93,10 @@ const FFMPEG_FORMAT: Record<string, string> = {
 export async function processVoiceIntro(
   input: Buffer,
   maxSeconds: number = MAX_VOICE_INTRO_SECONDS,
+  maxBytes: number = MAX_AUDIO_BYTES,
 ): Promise<{ data: Buffer; seconds: number }> {
-  if (input.length === 0 || input.length > MAX_AUDIO_BYTES) {
+  if (input.length === 0) throw new AppError("VALIDATION_ERROR", "That recording is empty.");
+  if (input.length > maxBytes) {
     throw new AppError("PAYLOAD_TOO_LARGE", "That recording is too large.");
   }
   const fmt = sniffAudioFormat(input);
@@ -105,14 +134,18 @@ export async function processVoiceIntro(
       throw new AppError("VALIDATION_ERROR", "We couldn't read that recording.");
     }
     const kinds = (probe.streams ?? []).map((s) => s.codec_type);
-    const duration = Number(probe.format?.duration);
+    // Browser recordings (MediaRecorder WebM) carry no duration in their header: measure it after decoding.
+    let duration = Number(probe.format?.duration);
+    const known = Number.isFinite(duration);
     if (!kinds.includes("audio") || kinds.includes("video"))
       throw new AppError("VALIDATION_ERROR", "That file must contain audio only.");
-    if (!Number.isFinite(duration) || duration < 1)
-      throw new AppError("VALIDATION_ERROR", "That recording is too short.");
-    if (duration > maxSeconds + 1) {
-      throw new AppError("VALIDATION_ERROR", `Keep it under ${maxSeconds} seconds.`);
-    }
+    const checkLength = () => {
+      if (!Number.isFinite(duration) || duration < 1)
+        throw new AppError("VALIDATION_ERROR", "That recording is too short.");
+      if (duration > maxSeconds + 1)
+        throw new AppError("VALIDATION_ERROR", `Keep it under ${maxSeconds} seconds.`);
+    };
+    if (known) checkLength();
     try {
       await run(
         "ffmpeg",
@@ -128,7 +161,7 @@ export async function processVoiceIntro(
           "-map_metadata",
           "-1",
           "-t",
-          String(maxSeconds),
+          String(known ? maxSeconds : maxSeconds + 2),
           "-ac",
           "1",
           "-ar",
@@ -143,6 +176,19 @@ export async function processVoiceIntro(
       );
     } catch {
       throw new AppError("VALIDATION_ERROR", "We couldn't process that recording.");
+    }
+    if (!known) {
+      try {
+        const { stdout } = await run(
+          "ffprobe",
+          ["-v", "error", "-f", "mp3", "-show_entries", "format=duration", "-of", "json", outPath],
+          { timeout: 10_000 },
+        );
+        duration = Number(JSON.parse(stdout).format?.duration);
+      } catch {
+        throw new AppError("VALIDATION_ERROR", "We couldn't read that recording.");
+      }
+      checkLength();
     }
     return {
       data: await readFile(outPath),
