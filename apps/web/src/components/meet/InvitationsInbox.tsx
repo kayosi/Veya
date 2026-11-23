@@ -137,6 +137,11 @@ export function InvitationsInbox({
                 </div>
               </div>
               {inv.note ? <p className={styles.note}>{inv.note}</p> : null}
+              {inv.contextPostId ? (
+                <p className={styles.note}>
+                  About <Link href={`/p/${inv.contextPostId}`}>a post you shared</Link>
+                </p>
+              ) : null}
               {box === "received" ? (
                 <div className={styles.actions}>
                   <Button loading={busyId === inv.id} onClick={() => answer(inv, "accept")}>

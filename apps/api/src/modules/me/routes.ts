@@ -9,11 +9,14 @@ import type { AppContext } from "../../lib/context";
 import { AppError, validate } from "../../lib/errors";
 import { HOUR, limit, MIN } from "../../lib/limits";
 import { authGuard } from "../auth/session";
+import { listConnections, removeFollower } from "../users/graph";
 import { createUserService } from "../users/service";
 
 export async function meRoutes(app: FastifyInstance, ctx: AppContext) {
   const { env } = ctx;
   const users = createUserService(ctx);
+  const avatarUrl = (u: string, k: string | null) =>
+    k ? `/v1/users/${u}/avatar?v=${k.split("/").pop()?.slice(0, 8)}` : null;
   const me = (req: FastifyRequest) => req.auth as NonNullable<typeof req.auth>;
   const signedIn = { preHandler: authGuard({ allowPendingDeletion: true }) };
   const active = { preHandler: authGuard() };
@@ -96,6 +99,19 @@ export async function meRoutes(app: FastifyInstance, ctx: AppContext) {
     const { cursor, limit: l } = pageQuery(req.query);
     return users.listPeople(me(req).userId, "blocks", me(req).userId, cursor, l);
   });
+  app.get("/v1/me/mutuals", active, async (req) => {
+    const { cursor, limit: l } = pageQuery(req.query);
+    return listConnections(ctx.db, avatarUrl, me(req).userId, "mutuals", me(req).userId, cursor, l);
+  });
+  app.delete<{ Params: { username: string } }>(
+    "/v1/me/followers/:username",
+    { ...active, ...limit(env, 120, HOUR, true) },
+    async (req, reply) => {
+      const row = await users.findByUsername(req.params.username);
+      if (row) await removeFollower(ctx.db, me(req).userId, row.p.userId);
+      return reply.code(204).send();
+    },
+  );
   app.get("/v1/me/follow-requests", active, async (req) => {
     const { cursor, limit: l } = pageQuery(req.query);
     return users.listPeople(me(req).userId, "requests", me(req).userId, cursor, l);

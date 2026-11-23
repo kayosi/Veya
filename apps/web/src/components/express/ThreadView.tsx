@@ -119,7 +119,13 @@ export function ThreadView({ id }: { id: string }) {
         </Button>
       ) : null}
       {root.status !== "published" ? null : signedIn ? (
-        <ReplyComposer rootId={root.id} onAdded={added} />
+        root.canReply ? (
+          <ReplyComposer rootId={root.id} onAdded={added} />
+        ) : (
+          <p className={styles.muted} role="status">
+            The author has limited who can reply to this post.
+          </p>
+        )
       ) : (
         <p className={styles.muted}>
           <Link href={`/login?next=${encodeURIComponent(`/p/${root.id}`)}`}>Sign in</Link> to reply.

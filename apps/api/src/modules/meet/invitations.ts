@@ -56,6 +56,7 @@ type InvRow = {
   status: InvitationStatus;
   note: string | null;
   topic: string | null;
+  context_post_id: string | null;
   created_at: Date;
   expires_at: Date;
   responded_at: Date | null;
@@ -76,7 +77,13 @@ export function createInvitationService(
 
   async function send(
     senderId: string,
-    input: { username: string; note?: string | undefined; topic?: string | undefined },
+    input: {
+      username: string;
+      note?: string | undefined;
+      topic?: string | undefined;
+      /** The public post this invitation continues. The caller has already checked they can see it. */
+      contextPostId?: string | undefined;
+    },
   ): Promise<InvitationDto> {
     const target = await users.findByUsername(input.username);
     // Anything that must look nonexistent (blocked, hidden, unfinished, deleted) answers exactly like a typo.
@@ -189,8 +196,8 @@ export function createInvitationService(
 
       try {
         const ins = await tx.execute<InvRow>(sql`
-          insert into invitations (sender_id, recipient_id, note, topic, expires_at)
-          values (${senderId}, ${targetId}, ${input.note || null}, ${input.topic ?? null},
+          insert into invitations (sender_id, recipient_id, note, topic, context_post_id, expires_at)
+          values (${senderId}, ${targetId}, ${input.note || null}, ${input.topic ?? null}, ${input.contextPostId ?? null},
                   now() + make_interval(days => ${INVITE_EXPIRY_DAYS}))
           returning *`);
         const r = ins.rows[0] as InvRow;
@@ -205,6 +212,7 @@ export function createInvitationService(
           },
           note: r.note,
           topic: r.topic,
+          contextPostId: r.context_post_id,
           createdAt: iso(r.created_at) as string,
           expiresAt: iso(r.expires_at) as string,
           respondedAt: null,
@@ -321,6 +329,7 @@ export function createInvitationService(
         },
         note: r.note,
         topic: r.topic,
+        contextPostId: r.context_post_id,
         createdAt: iso(r.created_at) as string,
         expiresAt: iso(r.expires_at) as string,
         respondedAt: iso(r.responded_at),

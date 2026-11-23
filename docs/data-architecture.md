@@ -87,3 +87,7 @@ media_assets                                   (storage key, mime, bytes, durati
 
 ## EXPRESS tables (migration 0005, as built)
 `posts` holds every public item: `kind` text | voice | video, `parent_id` (the ROOT post for replies), `audience` (roots only), `status` draft | processing | published | failed, media **keys** and metadata (`voice_key/seconds/kind`, `video_key/thumb_key/seconds/width/height`, `image_key`), `client_id` (unique per author: idempotent retries) and timestamps. Check constraints enforce shape (roots have an audience; replies are published, have none and are never video; drafts are text roots). Indexes: author timeline, latest feed (partial: published roots), replies in order (partial), and a partial index for stuck uploads. `reports` gains `post_id` (no foreign key, the report outlives the post) and the target check now allows `post`. No media bytes in PostgreSQL. See [ADR 0014](adr/0014-express-publishing-and-media.md).
+
+### Engagement (migration 0006)
+
+`posts` gains `reply_policy` (everyone | followers | nobody), `challenge` (roots only, never video) and `voice_style` (jsonb `{mode, params}`, musical posts only), with partial indexes for recent replies and challenges. `post_reactions (post_id, user_id, kind)` and `reposts (post_id, user_id)` have composite primary keys (so duplicates are impossible) and cascade on post and user deletion. `invitations.context_post_id` (set null on post delete) records the discussion an invitation came from. See [ADR 0015](adr/0015-social-graph-and-engagement.md).

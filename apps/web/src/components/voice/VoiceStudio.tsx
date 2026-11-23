@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { formatClock } from "@/lib/compare";
+import { expressApi } from "@/lib/express-client";
 import { IdentityError, idApi } from "@/lib/identity-client";
 import { MAX_RECORD_SECONDS, useRecorder } from "@/lib/recorder";
 import {
@@ -72,6 +73,27 @@ export function VoiceStudio() {
   }, [refreshSaved]);
 
   useEffect(() => void connect(), [connect]);
+
+  // "Use this style" from a post: preset the mode and settings the author chose to share. Only the style
+  // is applied; the person still records their own voice.
+  useEffect(() => {
+    if (modes.length === 0) return;
+    const id = new URLSearchParams(window.location.search).get("style");
+    if (!id || !/^[0-9a-f-]{36}$/.test(id)) return;
+    let stop = false;
+    void expressApi
+      .style(id)
+      .then(({ style }) => {
+        if (stop || !modes.some((m) => m.id === style.mode)) return;
+        setModeId(style.mode);
+        setParams((p) => ({ ...p, [style.mode]: style.params as ParamValues }));
+        setNotice("Style applied from the post. Record your own voice to try it.");
+      })
+      .catch(() => setNotice("That style isn't available any more. Pick any style you like."));
+    return () => {
+      stop = true;
+    };
+  }, [modes]);
 
   // Move focus to the new step's heading so screen-reader and keyboard users land in the right place.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run when the step changes

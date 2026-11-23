@@ -42,6 +42,16 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | V6 | **Real-device playback untested** (iOS Safari, low-end Android). | Silent failures on the main target devices. | MP3 + AAC with range requests/faststart verified by tooling only; run a device matrix. |
 | V7 | **Licensing**: GPL tools (Parselmouth, Pedalboard, Rubber Band) deliberately avoided in the shipped engine; FFmpeg build/codec patents unchecked. | Copyleft/store-distribution constraints. | docs/voice-engine/research.md; verify FFmpeg licence/patents before distribution. |
 
+## Social graph and engagement (Prompt 7)
+
+| # | Risk | Impact | Mitigation / status |
+|---|---|---|---|
+| 26 | **Link filter is a heuristic.** | Obfuscated links pass; spam is not solved. | Reports, blocks, per-thread and hourly caps. A reputation system is the next step. |
+| 27 | **Limits are per account and in memory.** | Many accounts can still flood; limits reset on restart. | ADR 0008; device/IP reputation and shared store are future work. |
+| 28 | **Counts computed per request.** | Hot posts get slower reads. | Indexed; add a counter cache when measured. |
+| 29 | **No notifications for engagement.** | Authors miss replies and invitations from posts. | Planned with notifications. |
+| 30 | **Style reuse relies on the engine's bearer `savedId`.** | The API cannot prove the author owns the saved result. | Same limitation as ADR 0014 item 5; engine auth is on the V5 list. |
+
 ## Known limitations of this foundation
 
 - Authentication exists (ADR 0011) but see docs/identity.md for its limitations.

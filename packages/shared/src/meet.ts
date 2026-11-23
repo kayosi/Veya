@@ -160,6 +160,8 @@ export interface InvitationDto {
   person: PersonCard;
   note: string | null;
   topic: string | null;
+  /** The public post this invitation continues, if it came from one. */
+  contextPostId: string | null;
   createdAt: string;
   expiresAt: string;
   respondedAt: string | null;

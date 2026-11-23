@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
   clientIdSchema,
+  continueSchema,
   createReplyTextSchema,
   createTextPostSchema,
   feedQuerySchema,
@@ -13,6 +14,7 @@ import {
   importVoiceReplySchema,
   MAX_POST_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
+  reactionSchema,
   updatePostSchema,
   uploadQuerySchema,
 } from "@veya/shared";
@@ -23,6 +25,9 @@ import { AppError, validate } from "../../lib/errors";
 import { HOUR, limit, MIN } from "../../lib/limits";
 import { MAX_POST_AUDIO_BYTES, parseRange } from "../../lib/media";
 import { authGuard } from "../auth/session";
+import { createInvitationService } from "../meet/invitations";
+import { createUserService } from "../users/service";
+import { createEngagementService } from "./engagement";
 import { expressFor } from "./service";
 
 const idParam = z.object({ id: z.uuid() });
@@ -35,6 +40,13 @@ const DAY = 24 * HOUR;
 export async function expressRoutes(app: FastifyInstance, ctx: AppContext) {
   const { env } = ctx;
   const posts = expressFor(ctx);
+  const avatarUrl = (u: string, k: string | null) =>
+    k ? `/v1/users/${u}/avatar?v=${k.split("/").pop()?.slice(0, 8)}` : null;
+  const engage = createEngagementService(
+    ctx,
+    posts,
+    createInvitationService(ctx.db, createUserService(ctx), avatarUrl),
+  );
   const verified = { preHandler: authGuard({ requireVerifiedEmail: true }) };
   const me = (req: FastifyRequest) => (req.auth as NonNullable<typeof req.auth>).userId;
   /** Anonymous visitors read public posts; a signed-in but suspended account is treated as anonymous. */
@@ -183,6 +195,44 @@ export async function expressRoutes(app: FastifyInstance, ctx: AppContext) {
       .code(201)
       .send({ reply: await posts.replyVoiceImport(me(req), id(req), b.savedId, b.clientId) });
   });
+
+  // ── Reactions, reposts, style sharing, moving into private conversation ──
+  const reactLimit = { ...verified, ...limit(env, 120, HOUR, true) };
+  app.put("/v1/posts/:id/reaction", reactLimit, async (req) => {
+    const b = validate(reactionSchema, req.body);
+    return { post: await engage.react(me(req), id(req), b.kind) };
+  });
+  app.delete("/v1/posts/:id/reaction", reactLimit, async (req, reply) => {
+    await engage.unreact(me(req), id(req));
+    return reply.code(204).send();
+  });
+  app.get(
+    "/v1/posts/:id/reactions",
+    { ...verified, ...limit(env, 120, MIN, true) },
+    async (req) => {
+      const q = validate(pageQuery, req.query ?? {});
+      return engage.reactors(me(req), id(req), q.cursor, q.limit);
+    },
+  );
+  const repostLimit = { ...verified, ...limit(env, 30, HOUR, true) };
+  app.put("/v1/posts/:id/repost", repostLimit, async (req) => ({
+    post: await engage.repost(me(req), id(req)),
+  }));
+  app.delete("/v1/posts/:id/repost", repostLimit, async (req, reply) => {
+    await engage.unrepost(me(req), id(req));
+    return reply.code(204).send();
+  });
+  app.get("/v1/posts/:id/style", { ...verified, ...limit(env, 60, MIN, true) }, async (req) => ({
+    style: await engage.style(me(req), id(req)),
+  }));
+  app.post(
+    "/v1/posts/:id/continue",
+    { ...verified, ...limit(env, 30, HOUR, true) },
+    async (req) => {
+      const b = validate(continueSchema, req.body ?? {});
+      return { result: await engage.continuePrivately(me(req), id(req), b.note) };
+    },
+  );
 
   // ── Media (access is decided per request; ranges for audio/video seeking) ─
   async function serve(

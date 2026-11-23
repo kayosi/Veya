@@ -6,15 +6,17 @@ import {
   POST_TEXT_MAX,
   type PostDto,
   REPLY_TEXT_MAX,
+  type ReplyPolicy,
 } from "@veya/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AUDIENCE_LABEL, clock, expressApi } from "@/lib/express-client";
+import { AUDIENCE_LABEL, clock, expressApi, REPLY_POLICY_LABEL } from "@/lib/express-client";
 import { IdentityError, mediaSrc } from "@/lib/identity-client";
 import { shortWhen } from "@/lib/talk-utils";
 import { Avatar } from "../Avatar";
 import { Button } from "../Button";
 import { ReportDialog } from "../talk/ReportDialog";
+import { EngagementBar } from "./EngagementBar";
 import styles from "./express.module.css";
 
 export interface PostCardProps {
@@ -41,6 +43,7 @@ export function PostCard({
   const [mode, setMode] = useState<"view" | "edit" | "delete" | "report">("view");
   const [text, setText] = useState(post.body ?? "");
   const [audience, setAudience] = useState<Audience>(post.audience ?? "public");
+  const [policy, setPolicy] = useState<ReplyPolicy>(post.replyPolicy ?? "everyone");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isReply = post.parentId !== null;
@@ -83,6 +86,12 @@ export function PostCard({
       className={`${styles.card} ${isReply ? styles.reply : ""}`}
       aria-label={`Post by ${post.author.displayName}`}
     >
+      {post.repostedBy ? (
+        <p className={styles.muted}>
+          <Link href={`/u/${post.repostedBy.username}`}>{post.repostedBy.displayName}</Link> shared
+          this
+        </p>
+      ) : null}
       <div className={styles.head}>
         <Avatar
           name={post.author.displayName}
@@ -102,6 +111,9 @@ export function PostCard({
           <span className={styles.tag}>{AUDIENCE_LABEL[post.audience]}</span>
         ) : null}
         {post.status === "draft" ? <span className={styles.tag}>Draft</span> : null}
+        {post.challenge ? (
+          <span className={`${styles.tag} ${styles.tagMusical}`}>Challenge</span>
+        ) : null}
       </div>
 
       {mode === "edit" ? (
@@ -111,7 +123,10 @@ export function PostCard({
           onSubmit={(e) => {
             e.preventDefault();
             void run(async () => {
-              const patch: { body?: string; audience?: Audience } = { body: text };
+              const patch: { body?: string; audience?: Audience; replyPolicy?: ReplyPolicy } = {
+                body: text,
+              };
+              if (!isReply && policy !== post.replyPolicy) patch.replyPolicy = policy;
               if (!isReply && audience !== post.audience) patch.audience = audience;
               onChange((await expressApi.update(post.id, patch)).post);
               setMode("view");
@@ -139,6 +154,22 @@ export function PostCard({
                 {(Object.keys(AUDIENCE_LABEL) as Audience[]).map((a) => (
                   <option key={a} value={a}>
                     {AUDIENCE_LABEL[a]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {!isReply ? (
+            <label>
+              <span className={styles.muted}>Who can reply</span>
+              <select
+                className={styles.field}
+                value={policy}
+                onChange={(e) => setPolicy(e.target.value as ReplyPolicy)}
+              >
+                {(Object.keys(REPLY_POLICY_LABEL) as ReplyPolicy[]).map((a) => (
+                  <option key={a} value={a}>
+                    {REPLY_POLICY_LABEL[a]}
                   </option>
                 ))}
               </select>
@@ -250,6 +281,9 @@ export function PostCard({
         />
       ) : null}
 
+      {mode === "view" && signedIn && post.status === "published" ? (
+        <EngagementBar post={post} onChange={onChange} />
+      ) : null}
       {mode === "view" ? (
         <div className={styles.actions}>
           {post.status === "draft" ? (

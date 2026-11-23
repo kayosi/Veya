@@ -5,6 +5,7 @@ import { AppError, validate } from "../../lib/errors";
 import { HOUR, limit, MIN } from "../../lib/limits";
 import { parseRange } from "../../lib/media";
 import { authGuard } from "../auth/session";
+import { listConnections } from "./graph";
 import { createUserService } from "./service";
 
 export async function userRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -72,11 +73,16 @@ export async function userRoutes(app: FastifyInstance, ctx: AppContext) {
     (req, reply) => sendMedia(req, reply, "voice"),
   );
 
-  const lists = ["followers", "following"] as const;
+  const avatarUrl = (u: string, k: string | null) =>
+    k ? `/v1/users/${u}/avatar?v=${k.split("/").pop()?.slice(0, 8)}` : null;
+  // followers / following of a person, and the people you both follow. All need the profile's full access.
+  const lists = ["followers", "following", "shared"] as const;
   for (const kind of lists) {
     app.get(
       `/v1/users/:username/${kind}`,
-      { config: { rateLimit: { max: 60, timeWindow: MIN } } },
+      kind === "shared"
+        ? { ...active, ...limit(env, 60, MIN, true) }
+        : { config: { rateLimit: { max: 60, timeWindow: MIN } } },
       async (req) => {
         const v = effectiveViewer(req);
         const target = await users.viewProfile(v, name(req));
@@ -85,7 +91,9 @@ export async function userRoutes(app: FastifyInstance, ctx: AppContext) {
           throw new AppError("FORBIDDEN", "This person's connections are private.");
         const row = await users.findByUsername(name(req));
         const q = (req.query ?? {}) as { cursor?: string; limit?: string };
-        return users.listPeople(
+        return listConnections(
+          ctx.db,
+          avatarUrl,
           v,
           kind,
           (row as NonNullable<typeof row>).p.userId,

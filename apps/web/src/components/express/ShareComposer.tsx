@@ -1,6 +1,12 @@
 "use client";
 
-import { type Audience, CAPTION_MAX, MAX_POST_VOICE_SECONDS, POST_TEXT_MAX } from "@veya/shared";
+import {
+  type Audience,
+  CAPTION_MAX,
+  MAX_POST_VOICE_SECONDS,
+  POST_TEXT_MAX,
+  type ReplyPolicy,
+} from "@veya/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -9,6 +15,7 @@ import {
   checkVideoFile,
   expressApi,
   newClientId,
+  REPLY_POLICY_LABEL,
   type UploadHandle,
   uploadVideo,
 } from "@/lib/express-client";
@@ -52,6 +59,9 @@ function Composer() {
   const [tab, setTab] = useState<Tab>("voice");
   const [audience, setAudience] = useState<Audience>("public");
   const [caption, setCaption] = useState("");
+  const [replyPolicy, setReplyPolicy] = useState<ReplyPolicy>("everyone");
+  const [challenge, setChallenge] = useState(false);
+  const [shareStyle, setShareStyle] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<{ id: string; text: string } | null>(null);
@@ -76,11 +86,17 @@ function Composer() {
 
   const shareVoice = async () => {
     if (!voice) return;
-    const m = { audience, caption: caption.trim(), clientId: attempt.current };
+    const m = {
+      audience,
+      caption: caption.trim(),
+      clientId: attempt.current,
+      replyPolicy,
+      challenge: challenge && audience !== "private",
+    };
     const { post } =
       voice.kind === "recording"
         ? await expressApi.voice(voice.blob, m)
-        : await expressApi.voiceImport({ savedId: voice.savedId, ...m });
+        : await expressApi.voiceImport({ savedId: voice.savedId, shareStyle, ...m });
     done(post.id);
   };
   const shareText = async (draft: boolean) => {
@@ -89,6 +105,8 @@ function Composer() {
       audience,
       clientId: attempt.current,
       draft,
+      replyPolicy,
+      challenge: challenge && audience !== "private",
     });
     if (photo) {
       try {
@@ -109,7 +127,7 @@ function Composer() {
     setProgress(0);
     const h = uploadVideo(
       file,
-      { audience, caption: caption.trim(), clientId: attempt.current },
+      { audience, caption: caption.trim(), clientId: attempt.current, replyPolicy },
       setProgress,
     );
     upload.current = h;
@@ -279,6 +297,44 @@ function Composer() {
             ))}
           </select>
         </label>
+
+        <label>
+          <span className={styles.muted}>Who can reply</span>
+          <select
+            className={styles.field}
+            value={replyPolicy}
+            onChange={(e) => setReplyPolicy(e.target.value as ReplyPolicy)}
+            disabled={busy}
+          >
+            {(Object.keys(REPLY_POLICY_LABEL) as ReplyPolicy[]).map((a) => (
+              <option key={a} value={a}>
+                {REPLY_POLICY_LABEL[a]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {tab !== "video" && audience !== "private" ? (
+          <label className={styles.row}>
+            <input
+              type="checkbox"
+              checked={challenge}
+              disabled={busy}
+              onChange={(e) => setChallenge(e.target.checked)}
+            />
+            <span>Make this a challenge: invite people to answer with their own voice</span>
+          </label>
+        ) : null}
+        {tab === "voice" && voice?.kind === "musical" ? (
+          <label className={styles.row}>
+            <input
+              type="checkbox"
+              checked={shareStyle}
+              disabled={busy}
+              onChange={(e) => setShareStyle(e.target.checked)}
+            />
+            <span>Let others reuse this musical style (only the style, never your voice)</span>
+          </label>
+        ) : null}
 
         {error ? (
           <p className={styles.error} role="alert">

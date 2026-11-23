@@ -139,14 +139,18 @@ export function ProfileView({ username }: { username: string }) {
           {p.counts ? (
             <ul className={styles.counts} aria-label="Connections">
               <li>
-                <strong>{p.counts.followers}</strong>
-                <span className={styles.muted}>
-                  {p.counts.followers === 1 ? "follower" : "followers"}
-                </span>
+                <Link href={`/u/${username}/followers`}>
+                  <strong>{p.counts.followers}</strong>{" "}
+                  <span className={styles.muted}>
+                    {p.counts.followers === 1 ? "follower" : "followers"}
+                  </span>
+                </Link>
               </li>
               <li>
-                <strong>{p.counts.following}</strong>
-                <span className={styles.muted}>following</span>
+                <Link href={`/u/${username}/following`}>
+                  <strong>{p.counts.following}</strong>{" "}
+                  <span className={styles.muted}>following</span>
+                </Link>
               </li>
             </ul>
           ) : null}

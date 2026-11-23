@@ -20,6 +20,7 @@ This repository is the **foundation plus one prototype: the Musical Voice Engine
 | **MEET:** explainable people discovery, consent-based availability, invitations with anti-harassment limits | **Working**, tested (55 API + 8 web tests, browser-run); communities and notifications are not built — see [meet](docs/meet.md) |
 | Authentication, sessions, email verification, password recovery, onboarding, profiles, follow/block, privacy preferences, account deletion | **Working**, tested; SMTP, S3 storage, 2FA and legal text still to do — see [identity](docs/identity.md) |
 | **TALK:** private messages (text, natural and musical voice), small groups, read status, block/report, **live 1:1 voice calls (WebRTC)** with mute, reconnect, quality indicator, missed calls and history | **Working**, tested (51 API integration tests incl. real WebSocket clients; 28/28 checks with two real browsers). Calls verified on one machine only — **no TURN, internet or mobile test**; no group calls, no push notifications, **no end-to-end encryption**; see [talk](docs/talk.md) |
+| **ENGAGEMENT:** reactions, reposts, reply policy, reply spam guards, challenges, active conversations, "continue privately" (consent-based), musical style reuse, followers / following / mutuals | **Working**, tested (17 API integration tests, web unit, 30/30 real-browser checks with the real engine). No notifications; collaborative musical expressions deliberately **not built**; see [engagement](docs/engagement.md) |
 | **EXPRESS:** voice posts (natural or musical from the engine, preview first), text posts with drafts and photo, video posts (upload, progress, transcode, poster), threaded voice/text replies, audiences, chronological feeds, delete, report | **Working**, tested (API integration incl. real ffmpeg video, web unit, 31/31 real-browser checks incl. the real voice engine). S3 adapter **tested only against a stub**; no notifications, no captions/transcripts, no resumable upload, in-process video queue; see [express](docs/express.md) |
 | Notifications, moderation console | **Not built** |
 | **Musical Voice Engine** (`services/voice-engine`, Python): Natural / Melodic / Rhythmic / Harmonized, A/B compare, keep/reject, `/voice` page | **Working prototype, objectively measured, NOT validated with people.** Local-only, no auth. Read the [technical assessment](docs/voice-engine/technical-assessment.md) |
@@ -119,6 +120,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - [MEET: discovery and invitations](docs/meet.md)
 - [TALK: messaging, groups, live calls, cost and test results](docs/talk.md)
 - [EXPRESS: posts, replies, media, privacy, limits and test results](docs/express.md)
+- [Social graph and engagement: rules, privacy matrix, anti-abuse, musical interaction](docs/engagement.md)
 - [Technical risks](docs/risks.md)
 - [Architecture decision records](docs/adr/)
 - [Repository audit](docs/repository-audit.md)

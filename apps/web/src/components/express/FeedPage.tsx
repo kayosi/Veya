@@ -12,6 +12,8 @@ import { PostCard } from "./PostCard";
 
 const TABS: { id: FeedScope; label: string; auth: boolean }[] = [
   { id: "latest", label: "Latest", auth: false },
+  { id: "active", label: "Conversations", auth: false },
+  { id: "challenges", label: "Challenges", auth: false },
   { id: "following", label: "Following", auth: true },
   { id: "mine", label: "Yours", auth: true },
 ];
@@ -113,6 +115,13 @@ export function FeedPage({ initialTab }: { initialTab?: string }) {
   const signedIn = status === "signedIn";
   const start = TABS.find((t) => t.id === initialTab && (signedIn || !t.auth))?.id ?? "latest";
   const [tab, setTab] = useState<FeedScope>(start);
+  // A deep link such as ?tab=following arrives before the session is known: adopt it once it is.
+  const [adopted, setAdopted] = useState(start === initialTab);
+  useEffect(() => {
+    if (adopted || status === "loading") return;
+    setAdopted(true);
+    if (start !== tab) setTab(start);
+  }, [adopted, status, start, tab]);
   const tabs = TABS.filter((t) => signedIn || !t.auth);
   return (
     <div className={styles.page}>
@@ -152,7 +161,20 @@ export function FeedPage({ initialTab }: { initialTab?: string }) {
                   description:
                     "Follow people in Meet and their posts will show up here, newest first.",
                 }
-              : { title: "No public posts yet", description: "Be the first to share something." }
+              : tab === "active"
+                ? {
+                    title: "No lively conversations right now",
+                    description: "Threads with several people replying lately show up here.",
+                  }
+                : tab === "challenges"
+                  ? {
+                      title: "No open challenges",
+                      description: "Share a voice challenge and invite people to answer it.",
+                    }
+                  : {
+                      title: "No public posts yet",
+                      description: "Be the first to share something.",
+                    }
         }
       />
     </div>

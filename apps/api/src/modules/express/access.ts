@@ -20,13 +20,13 @@ import { type SQL, sql } from "drizzle-orm";
  *   active and not blocked either way with the viewer.
  * Anonymous viewers (viewer = null) therefore only ever see public posts of public profiles.
  */
-export const POST_FROM = sql`
-  from posts x
+export const POST_JOINS = sql`
   join posts p on p.id = coalesce(x.parent_id, x.id)
   join users u on u.id = p.author_id
   join profiles pr on pr.user_id = p.author_id
   join user_preferences up on up.user_id = p.author_id
   join users ru on ru.id = x.author_id`;
+export const POST_FROM = sql`from posts x ${POST_JOINS}`;
 
 export function visibleSql(viewer: string | null): SQL {
   const blockedWith = (col: string) =>
@@ -66,4 +66,63 @@ export function replyCountSql(viewer: string | null): SQL {
     : sql``;
   return sql`(select count(*)::int from posts rr join users rru on rru.id = rr.author_id
               where rr.parent_id = x.id and rr.status = 'published' and rru.status = 'active' ${notBlocked})`;
+}
+
+const PROFILE_OK = (viewer: string | null, userCol: string) => {
+  const u = sql.raw(userCol);
+  const follows = viewer
+    ? sql`exists(select 1 from follows f where f.follower_id = ${viewer} and f.followee_id = ${u} and f.status = 'active')`
+    : sql`false`;
+  return follows;
+};
+
+/**
+ * The person who shared (reposted) an item must themselves be visible to the viewer: active, onboarded,
+ * not blocked either way, and their profile visibility must allow the viewer. Otherwise a private
+ * profile's activity would leak through its reposts.
+ */
+export function reposterVisibleSql(viewer: string | null): SQL {
+  const blocked = viewer
+    ? sql`exists(select 1 from blocks b where (b.blocker_id = ${viewer} and b.blocked_id = it.reposter_id)
+                  or (b.blocker_id = it.reposter_id and b.blocked_id = ${viewer}))`
+    : sql`false`;
+  const signedIn = sql.raw(viewer ? "true" : "false");
+  const self = viewer ? sql`it.reposter_id = ${viewer}` : sql`false`;
+  return sql`(it.reposter_id is null or ${self} or exists(
+    select 1 from users rpu
+      join profiles rpp on rpp.user_id = rpu.id
+      join user_preferences rpup on rpup.user_id = rpu.id
+    where rpu.id = it.reposter_id and rpu.status = 'active' and rpp.onboarding_completed_at is not null
+      and not ${blocked}
+      and (rpup.profile_visibility = 'public'
+           or (rpup.profile_visibility = 'members' and ${signedIn})
+           or (rpup.profile_visibility = 'followers' and ${PROFILE_OK(viewer, "it.reposter_id")}))))`;
+}
+
+/** Reaction/repost/relationship columns for a post row, computed for one viewer. */
+export function engagementColsSql(viewer: string | null): SQL {
+  const notBlocked = (col: string) =>
+    viewer
+      ? sql`and not exists(select 1 from blocks b where (b.blocker_id = ${viewer} and b.blocked_id = ${sql.raw(col)})
+                            or (b.blocker_id = ${sql.raw(col)} and b.blocked_id = ${viewer}))`
+      : sql``;
+  const follow = viewer
+    ? sql`exists(select 1 from follows f where f.follower_id = ${viewer} and f.followee_id = p.author_id and f.status = 'active')`
+    : sql`false`;
+  return sql`
+    (select coalesce(jsonb_object_agg(q.kind, q.n), '{}'::jsonb) from (
+       select pr.kind, count(*)::int as n from post_reactions pr join users pu on pu.id = pr.user_id
+       where pr.post_id = x.id and pu.status = 'active' ${notBlocked("pr.user_id")} group by pr.kind) q) as reactions,
+    ${viewer ? sql`(select kind from post_reactions where post_id = x.id and user_id = ${viewer})` : sql`null::text`} as my_reaction,
+    (select count(*)::int from reposts rp join users rpu on rpu.id = rp.user_id
+       where rp.post_id = x.id and rpu.status = 'active' ${notBlocked("rp.user_id")}) as repost_count,
+    ${viewer ? sql`exists(select 1 from reposts where post_id = x.id and user_id = ${viewer})` : sql`false`} as i_reposted,
+    ${viewer ? sql`(select status from follows f where f.follower_id = ${viewer} and f.followee_id = x.author_id)` : sql`null::text`} as author_follow,
+    (case
+       when ${sql.raw(viewer ? "false" : "true")} then false
+       when x.status <> 'published' then false
+       when p.author_id = ${viewer} then true
+       when p.reply_policy = 'everyone' then true
+       when p.reply_policy = 'followers' then ${follow}
+       else false end) as can_reply`;
 }

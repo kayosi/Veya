@@ -1,4 +1,15 @@
-import type { Audience, FeedPage, PostDto, RepliesPage } from "@veya/shared";
+import type {
+  Audience,
+  ConnectionsPage,
+  ContinueResult,
+  FeedPage,
+  PostDto,
+  ReactionKind,
+  ReactorsPage,
+  RepliesPage,
+  ReplyPolicy,
+  VoiceStyle,
+} from "@veya/shared";
 import { API_URL } from "./api-client";
 import { call, IdentityError } from "./identity-client";
 
@@ -15,7 +26,17 @@ const form = (blob: Blob, name: string) => {
   return f;
 };
 
-export type FeedScope = "latest" | "following" | "user" | "mine";
+export type FeedScope = "latest" | "following" | "user" | "mine" | "active" | "challenges";
+
+/** Extra choices a person makes when sharing. Booleans travel as strings in upload query strings. */
+export interface ShareOptions {
+  replyPolicy?: ReplyPolicy;
+  challenge?: boolean;
+}
+const opts = (o: ShareOptions) => ({
+  ...(o.replyPolicy ? { replyPolicy: o.replyPolicy } : {}),
+  ...(o.challenge ? { challenge: "true" } : {}),
+});
 
 export const expressApi = {
   feed: (scope: FeedScope, o: { username?: string; cursor?: string | null } = {}) =>
@@ -30,9 +51,15 @@ export const expressApi = {
       `/v1/posts/${id}/replies?${qs({ cursor: cursor ?? undefined, limit: "30" })}`,
     ),
 
-  createText: (p: { body: string; audience: Audience; clientId: string; draft?: boolean }) =>
-    call<{ post: PostDto }>("POST", "/v1/posts", { draft: false, ...p }),
-  update: (id: string, p: { body?: string; audience?: Audience }) =>
+  createText: (p: {
+    body: string;
+    audience: Audience;
+    clientId: string;
+    draft?: boolean;
+    replyPolicy?: ReplyPolicy;
+    challenge?: boolean;
+  }) => call<{ post: PostDto }>("POST", "/v1/posts", { draft: false, ...p }),
+  update: (id: string, p: { body?: string; audience?: Audience; replyPolicy?: ReplyPolicy }) =>
     call<{ post: PostDto }>("PATCH", `/v1/posts/${id}`, p),
   publish: (id: string) => call<{ post: PostDto }>("POST", `/v1/posts/${id}/publish`, {}),
   remove: (id: string) => call<void>("DELETE", `/v1/posts/${id}`),
@@ -40,10 +67,53 @@ export const expressApi = {
     call<{ post: PostDto }>("POST", `/v1/posts/${id}/image`, form(file, "photo"), 60_000),
   removeImage: (id: string) => call<{ post: PostDto }>("DELETE", `/v1/posts/${id}/image`),
 
-  voice: (blob: Blob, m: { audience: Audience; caption: string; clientId: string }) =>
-    call<{ post: PostDto }>("POST", `/v1/posts/voice?${qs(m)}`, form(blob, "voice-post"), 90_000),
-  voiceImport: (m: { savedId: string; audience: Audience; caption: string; clientId: string }) =>
-    call<{ post: PostDto }>("POST", "/v1/posts/voice-import", m, 30_000),
+  voice: (
+    blob: Blob,
+    m: { audience: Audience; caption: string; clientId: string } & ShareOptions,
+  ) =>
+    call<{ post: PostDto }>(
+      "POST",
+      `/v1/posts/voice?${qs({ audience: m.audience, caption: m.caption, clientId: m.clientId, ...opts(m) })}`,
+      form(blob, "voice-post"),
+      90_000,
+    ),
+  voiceImport: (
+    m: {
+      savedId: string;
+      audience: Audience;
+      caption: string;
+      clientId: string;
+      shareStyle?: boolean;
+    } & ShareOptions,
+  ) => call<{ post: PostDto }>("POST", "/v1/posts/voice-import", m, 30_000),
+
+  react: (id: string, kind: ReactionKind) =>
+    call<{ post: PostDto }>("PUT", `/v1/posts/${id}/reaction`, { kind }),
+  unreact: (id: string) => call<void>("DELETE", `/v1/posts/${id}/reaction`),
+  reactors: (id: string, cursor?: string | null) =>
+    call<ReactorsPage>("GET", `/v1/posts/${id}/reactions?${qs({ cursor: cursor ?? undefined })}`),
+  repost: (id: string) => call<{ post: PostDto }>("PUT", `/v1/posts/${id}/repost`, {}),
+  unrepost: (id: string) => call<void>("DELETE", `/v1/posts/${id}/repost`),
+  style: (id: string) => call<{ style: VoiceStyle }>("GET", `/v1/posts/${id}/style`),
+  continuePrivately: (id: string, note?: string) =>
+    call<{ result: ContinueResult }>("POST", `/v1/posts/${id}/continue`, note ? { note } : {}),
+
+  connections: (
+    kind: "followers" | "following" | "shared",
+    username: string,
+    cursor?: string | null,
+  ) =>
+    call<ConnectionsPage>(
+      "GET",
+      `/v1/users/${encodeURIComponent(username)}/${kind}?${qs({ cursor: cursor ?? undefined, limit: "30" })}`,
+    ),
+  mutuals: (cursor?: string | null) =>
+    call<ConnectionsPage>(
+      "GET",
+      `/v1/me/mutuals?${qs({ cursor: cursor ?? undefined, limit: "30" })}`,
+    ),
+  removeFollower: (username: string) =>
+    call<void>("DELETE", `/v1/me/followers/${encodeURIComponent(username)}`),
 
   reply: (id: string, body: string, clientId: string) =>
     call<{ reply: PostDto }>("POST", `/v1/posts/${id}/replies`, { body, clientId }),
@@ -75,12 +145,15 @@ export interface UploadHandle {
  */
 export function uploadVideo(
   file: File,
-  m: { audience: Audience; caption: string; clientId: string },
+  m: { audience: Audience; caption: string; clientId: string } & ShareOptions,
   onProgress: (fraction: number) => void,
 ): UploadHandle {
   const xhr = new XMLHttpRequest();
   const promise = new Promise<PostDto>((resolve, reject) => {
-    xhr.open("POST", `${API_URL}/v1/posts/video?${qs(m)}`);
+    xhr.open(
+      "POST",
+      `${API_URL}/v1/posts/video?${qs({ audience: m.audience, caption: m.caption, clientId: m.clientId, ...opts(m) })}`,
+    );
     xhr.withCredentials = true;
     xhr.timeout = 10 * 60_000;
     xhr.setRequestHeader("accept", "application/json");
@@ -127,6 +200,12 @@ export function uploadVideo(
 /** Friendly seconds → m:ss. */
 export const clock = (s: number): string =>
   `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+export const REPLY_POLICY_LABEL: Record<ReplyPolicy, string> = {
+  everyone: "Everyone",
+  followers: "My followers",
+  nobody: "Nobody",
+};
 
 export const AUDIENCE_LABEL: Record<Audience, string> = {
   public: "Everyone",

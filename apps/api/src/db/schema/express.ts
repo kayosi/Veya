@@ -1,10 +1,13 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   check,
   index,
   integer,
+  jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -46,6 +49,12 @@ export const posts = pgTable(
     videoWidth: integer("video_width"),
     videoHeight: integer("video_height"),
     imageKey: text("image_key"),
+    /** Who may reply (roots only; replies keep the default and ignore it). */
+    replyPolicy: text("reply_policy").notNull().default("everyone"),
+    /** A top-level post asking people to answer with their voice. */
+    challenge: boolean("challenge").notNull().default(false),
+    /** Musical settings {mode, params}, stored only when the author let others reuse them. */
+    voiceStyle: jsonb("voice_style"),
     /** Client-generated id: a retried upload or publish returns the same post. */
     clientId: uuid("client_id"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
@@ -82,6 +91,12 @@ export const posts = pgTable(
           or (${t.kind} = 'voice' and (${t.status} <> 'published' or (${t.voiceKey} is not null and ${t.voiceSeconds} is not null and ${t.voiceKind} is not null)))
           or (${t.kind} = 'video' and (${t.status} <> 'published' or (${t.videoKey} is not null and ${t.thumbKey} is not null)))`,
     ),
+    check("posts_reply_policy_check", sql`${t.replyPolicy} in ('everyone', 'followers', 'nobody')`),
+    check(
+      "posts_challenge_check",
+      sql`not ${t.challenge} or (${t.parentId} is null and ${t.kind} <> 'video')`,
+    ),
+    check("posts_style_check", sql`${t.voiceStyle} is null or ${t.voiceKind} = 'musical'`),
     uniqueIndex("posts_client_dedupe_idx")
       .on(t.authorId, t.clientId)
       .where(sql`${t.clientId} is not null`),
@@ -95,7 +110,54 @@ export const posts = pgTable(
     index("posts_replies_idx")
       .on(t.parentId, t.publishedAt, t.id)
       .where(sql`${t.parentId} is not null`),
+    // "Ongoing conversations": recent replies grouped by thread.
+    index("posts_recent_replies_idx")
+      .on(sql`${t.publishedAt} desc`)
+      .where(sql`${t.parentId} is not null and ${t.status} = 'published'`),
+    index("posts_challenges_idx")
+      .on(sql`${t.publishedAt} desc`, t.id)
+      .where(sql`${t.challenge} and ${t.status} = 'published'`),
     // Housekeeping: stuck/failed uploads.
     index("posts_stuck_idx").on(t.updatedAt).where(sql`${t.status} in ('processing', 'failed')`),
+  ],
+);
+
+/** One reaction per person per post (changing it replaces it). Never a row for your own post (API rule). */
+export const postReactions = pgTable(
+  "post_reactions",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    check("post_reactions_kind_check", sql`${t.kind} in ('like', 'love', 'laugh', 'moved')`),
+    index("post_reactions_post_idx").on(t.postId, t.kind),
+    index("post_reactions_user_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+/** A person sharing a public post with their own audience. One per person per post. */
+export const reposts = pgTable(
+  "reposts",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    index("reposts_user_idx").on(t.userId, sql`${t.createdAt} desc`),
+    index("reposts_post_idx").on(t.postId),
   ],
 );

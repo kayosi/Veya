@@ -10,6 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createdAt, primaryId, updatedAt } from "./conventions";
+import { posts } from "./express";
 import { users } from "./identity";
 
 /** MEET module: availability signals and invitations. */
@@ -63,6 +64,8 @@ export const invitations = pgTable(
     note: text("note"),
     /** Optional interest slug the invitation is about. */
     topic: text("topic"),
+    /** The public post this invitation continues (set when someone asks to talk privately about it). */
+    contextPostId: uuid("context_post_id").references(() => posts.id, { onDelete: "set null" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     respondedAt: timestamp("responded_at", { withTimezone: true }),
     createdAt: createdAt(),

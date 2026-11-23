@@ -5,6 +5,7 @@ import {
   type Audience,
   CAPTION_MAX,
   type FeedPage,
+  LINK_LIKE,
   MAX_POST_VOICE_SECONDS,
   MAX_REPLY_VOICE_SECONDS,
   POST_TEXT_MAX,
@@ -12,7 +13,10 @@ import {
   type PostKind,
   type PostStatus,
   REPLY_TEXT_MAX,
+  type ReactionKind,
   type RepliesPage,
+  type ReplyPolicy,
+  type VoiceStyle,
 } from "@veya/shared";
 import { type SQL, sql } from "drizzle-orm";
 import type { AppContext } from "../../lib/context";
@@ -20,10 +24,18 @@ import { AppError } from "../../lib/errors";
 import { MAX_POST_AUDIO_BYTES, processPostImage, processVoiceIntro } from "../../lib/media";
 import { avatarUrl } from "../../lib/media-urls";
 import { JobQueue, probeVideo, sniffVideoContainer, transcodeVideo } from "../../lib/video";
-import { fetchSavedMusicalAudio } from "../../lib/voice-engine";
+import { fetchSavedMusicalAudio, fetchSavedStyle } from "../../lib/voice-engine";
 import { cardsFor } from "../talk/core";
-import { POST_FROM, replyCountSql, visibleSql } from "./access";
+import {
+  engagementColsSql,
+  POST_FROM,
+  POST_JOINS,
+  replyCountSql,
+  reposterVisibleSql,
+  visibleSql,
+} from "./access";
 
+const REPLIES_PER_THREAD_PER_HOUR = 10;
 const NOT_FOUND = () => new AppError("NOT_FOUND", "That post doesn't exist.");
 const UUID_RE = /^[0-9a-f-]{36}$/;
 const newKey = (dir: string, id: string, ext: string) =>
@@ -52,24 +64,43 @@ export type PostRow = {
   created_at: Date;
   reply_count: number;
   sort_at: string;
+  reply_policy: ReplyPolicy;
+  challenge: boolean;
+  voice_style: VoiceStyle | null;
+  reactions: Partial<Record<ReactionKind, number>> | null;
+  my_reaction: ReactionKind | null;
+  repost_count: number;
+  i_reposted: boolean;
+  author_follow: "active" | "pending" | null;
+  can_reply: boolean;
+  reposter_id?: string | null;
 };
 type Which = "audio" | "video" | "thumb" | "image";
 
-const COLS = (viewer: string | null) => sql`
+const COLS = (
+  viewer: string | null,
+  sortExpr: SQL = sql`coalesce(x.published_at, x.created_at)`,
+) => sql`
   x.id, x.author_id, x.parent_id, x.kind, x.body, x.audience, x.status, x.failure_reason,
   x.voice_key, x.voice_seconds, x.voice_kind, x.video_key, x.thumb_key, x.video_seconds,
   x.video_width, x.video_height, x.image_key, x.published_at, x.edited_at, x.created_at,
+  x.reply_policy, x.challenge, x.voice_style,
   ${replyCountSql(viewer)} as reply_count,
-  coalesce(x.published_at, x.created_at)::text as sort_at`;
+  ${engagementColsSql(viewer)},
+  ${sortExpr}::text as sort_at`;
 
-const encodeCursor = (r: { sort_at: string; id: string }) =>
-  Buffer.from(JSON.stringify({ at: r.sort_at, id: r.id })).toString("base64url");
-function decodeCursor(c: string | undefined): { at: string; id: string } | null {
+const ZERO = "00000000-0000-0000-0000-000000000000";
+const encodeCursor = (r: { sort_at: string; id: string; reposter_id?: string | null }) =>
+  Buffer.from(JSON.stringify({ at: r.sort_at, id: r.id, rp: r.reposter_id ?? ZERO })).toString(
+    "base64url",
+  );
+function decodeCursor(c: string | undefined): { at: string; id: string; rp: string } | null {
   if (!c) return null;
   try {
     const v = JSON.parse(Buffer.from(c, "base64url").toString("utf8")) as {
       at?: unknown;
       id?: unknown;
+      rp?: unknown;
     };
     if (
       typeof v.at === "string" &&
@@ -77,7 +108,11 @@ function decodeCursor(c: string | undefined): { at: string; id: string } | null 
       UUID_RE.test(v.id) &&
       !Number.isNaN(Date.parse(v.at))
     )
-      return { at: v.at, id: v.id };
+      return {
+        at: v.at,
+        id: v.id,
+        rp: typeof v.rp === "string" && UUID_RE.test(v.rp) ? v.rp : ZERO,
+      };
   } catch {
     /* fall through */
   }
@@ -88,6 +123,10 @@ export interface VoiceMeta {
   audience: Audience;
   caption?: string | null;
   clientId: string;
+  replyPolicy?: ReplyPolicy;
+  challenge?: boolean;
+  /** Let others reuse the musical settings (only meaningful for a musical voice post). */
+  shareStyle?: boolean;
 }
 
 export function createExpressService(ctx: AppContext) {
@@ -96,10 +135,11 @@ export function createExpressService(ctx: AppContext) {
 
   // ── Reading ──────────────────────────────────────────────────────────────
   async function toDtos(rows: PostRow[], viewer: string | null): Promise<PostDto[]> {
-    const cards = await cardsFor(
-      db,
-      rows.map((r) => r.author_id),
-    );
+    const cards = await cardsFor(db, [
+      ...rows.map((r) => r.author_id),
+      ...rows.flatMap((r) => (r.reposter_id ? [r.reposter_id] : [])),
+    ]);
+    const REACTION_ZERO = { like: 0, love: 0, laugh: 0, moved: 0 };
     return rows.map((r) => {
       const mine = viewer !== null && r.author_id === viewer;
       const c = cards.get(r.author_id);
@@ -139,7 +179,30 @@ export function createExpressService(ctx: AppContext) {
         createdAt: new Date(r.created_at).toISOString(),
         publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null,
         editedAt: r.edited_at ? new Date(r.edited_at).toISOString() : null,
-        canReply: viewer !== null && r.status === "published",
+        canReply: r.can_reply === true,
+        replyPolicy: r.parent_id ? null : r.reply_policy,
+        challenge: r.challenge,
+        reactions: { ...REACTION_ZERO, ...(r.reactions ?? {}) },
+        myReaction: r.my_reaction,
+        reposts: r.repost_count,
+        iReposted: r.i_reposted,
+        repostedBy:
+          r.reposter_id && cards.get(r.reposter_id)
+            ? {
+                username: (cards.get(r.reposter_id) as { username: string }).username,
+                displayName: (cards.get(r.reposter_id) as { displayName: string }).displayName,
+                avatarUrl: (cards.get(r.reposter_id) as { avatarUrl: string | null }).avatarUrl,
+              }
+            : null,
+        authorFollowing:
+          mine || viewer === null
+            ? null
+            : r.author_follow === "active"
+              ? "following"
+              : r.author_follow === "pending"
+                ? "requested"
+                : "none",
+        styleShared: r.voice_style !== null,
       };
     });
   }
@@ -170,22 +233,42 @@ export function createExpressService(ctx: AppContext) {
   async function feed(
     viewer: string | null,
     q: {
-      scope: "latest" | "following" | "user" | "mine";
+      scope: "latest" | "following" | "user" | "mine" | "active" | "challenges";
       username?: string;
       cursor?: string;
       limit: number;
     },
   ): Promise<FeedPage> {
-    let where: SQL;
-    if (q.scope === "latest") {
-      where = sql`x.parent_id is null and x.status = 'published' and x.audience = 'public'`;
+    // Every feed is a list of "items": (post, time, who shared it). Most items are the posts themselves;
+    // some scopes also include reposts. The visibility rule is then applied once, to the original post.
+    let items: SQL;
+    let outer: SQL = sql`true`;
+    const follows = (who: string) =>
+      sql`exists(select 1 from follows f where f.follower_id = ${viewer} and f.followee_id = ${sql.raw(who)} and f.status = 'active')`;
+    if (q.scope === "latest" || q.scope === "challenges") {
+      items = sql`select x.id as post_id, x.published_at as at, null::uuid as reposter_id from posts x
+        where x.parent_id is null and x.status = 'published' and x.audience = 'public'
+        ${q.scope === "challenges" ? sql`and x.challenge` : sql``}`;
+    } else if (q.scope === "active") {
+      // Public threads where at least two people have exchanged three or more replies in the last 3 days,
+      // ordered by their latest reply. It is "recently active", not "most engaging".
+      items = sql`select r.parent_id as post_id, max(r.published_at) as at, null::uuid as reposter_id
+        from posts r where r.parent_id is not null and r.status = 'published' and r.published_at > now() - interval '3 days'
+        group by r.parent_id having count(*) >= 3 and count(distinct r.author_id) >= 2`;
+      outer = sql`x.audience = 'public' and x.status = 'published'`;
     } else if (q.scope === "following") {
       if (!viewer) throw new AppError("UNAUTHENTICATED", "Please sign in.");
-      where = sql`x.parent_id is null and x.status = 'published' and x.audience in ('public', 'followers')
-        and exists(select 1 from follows f where f.follower_id = ${viewer} and f.followee_id = x.author_id and f.status = 'active')`;
+      items = sql`
+        select x.id as post_id, x.published_at as at, null::uuid as reposter_id from posts x
+          where x.parent_id is null and x.status = 'published' and x.audience in ('public', 'followers')
+            and ${follows("x.author_id")}
+        union all
+        select rp.post_id, rp.created_at, rp.user_id from reposts rp join posts op on op.id = rp.post_id
+          where ${follows("rp.user_id")} and not ${follows("op.author_id")}`;
     } else if (q.scope === "mine") {
       if (!viewer) throw new AppError("UNAUTHENTICATED", "Please sign in.");
-      where = sql`x.parent_id is null and x.author_id = ${viewer}`;
+      items = sql`select x.id as post_id, coalesce(x.published_at, x.created_at) as at, null::uuid as reposter_id
+        from posts x where x.parent_id is null and x.author_id = ${viewer}`;
     } else {
       if (!q.username) throw new AppError("VALIDATION_ERROR", "Say whose posts you want.");
       const t = await db.execute<{ user_id: string }>(
@@ -193,17 +276,24 @@ export function createExpressService(ctx: AppContext) {
       );
       const target = t.rows[0]?.user_id;
       if (!target) return { posts: [], nextCursor: null };
-      where = sql`x.parent_id is null and x.status = 'published' and x.author_id = ${target}`;
+      items = sql`
+        select x.id as post_id, x.published_at as at, null::uuid as reposter_id from posts x
+          where x.parent_id is null and x.status = 'published' and x.author_id = ${target}
+        union all
+        select rp.post_id, rp.created_at, rp.user_id from reposts rp where rp.user_id = ${target}`;
     }
     const cur = decodeCursor(q.cursor);
     const after = cur
-      ? sql`and (coalesce(x.published_at, x.created_at), x.id) < (${cur.at}::timestamptz, ${cur.id}::uuid)`
+      ? sql`and (it.at, x.id, coalesce(it.reposter_id, ${ZERO}::uuid)) < (${cur.at}::timestamptz, ${cur.id}::uuid, ${cur.rp}::uuid)`
       : sql``;
-    const rows = await visibleRows(
-      viewer,
-      sql`${where} ${after}`,
-      sql`order by coalesce(x.published_at, x.created_at) desc, x.id desc limit ${q.limit + 1}`,
-    );
+    const res = await db.execute<PostRow>(sql`
+      with it as (${items})
+      select ${COLS(viewer, sql`it.at`)}, it.reposter_id
+      from it join posts x on x.id = it.post_id ${POST_JOINS}
+      where ${visibleSql(viewer)} and ${reposterVisibleSql(viewer)} and ${outer} and x.parent_id is null ${after}
+      order by it.at desc, x.id desc, coalesce(it.reposter_id, ${ZERO}::uuid) desc
+      limit ${q.limit + 1}`);
+    const rows = res.rows;
     const page = rows.slice(0, q.limit);
     const last = page[page.length - 1];
     return {
@@ -266,16 +356,33 @@ export function createExpressService(ctx: AppContext) {
     return t;
   };
 
+  /** A challenge asks the public for voice replies, so it cannot be private. */
+  function assertChallenge(audience: Audience | null, challenge: boolean | undefined): void {
+    if (challenge && audience === "private")
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "A challenge needs an audience: choose Everyone or Followers.",
+      );
+  }
+
   async function createText(
     me: string,
-    i: { body: string; audience: Audience; clientId: string; draft: boolean },
+    i: {
+      body: string;
+      audience: Audience;
+      clientId: string;
+      draft: boolean;
+      replyPolicy?: ReplyPolicy;
+      challenge?: boolean;
+    },
   ): Promise<PostDto> {
     const body = cleanText(i.body, POST_TEXT_MAX);
+    assertChallenge(i.audience, i.challenge);
     const id = randomUUID();
     await db.execute(sql`
-      insert into posts (id, author_id, kind, body, audience, status, client_id, published_at)
+      insert into posts (id, author_id, kind, body, audience, status, client_id, published_at, reply_policy, challenge)
       values (${id}, ${me}, 'text', ${body}, ${i.audience}, ${i.draft ? "draft" : "published"}, ${i.clientId},
-              ${i.draft ? null : sql`now()`})
+              ${i.draft ? null : sql`now()`}, ${i.replyPolicy ?? "everyone"}, ${i.challenge ?? false})
       on conflict (author_id, client_id) where client_id is not null do nothing`);
     const ex = await existingByClient(me, i.clientId);
     return dto(me, ex?.id ?? id);
@@ -293,11 +400,13 @@ export function createExpressService(ctx: AppContext) {
   async function update(
     me: string,
     id: string,
-    patch: { body?: string; audience?: Audience },
+    patch: { body?: string; audience?: Audience; replyPolicy?: ReplyPolicy },
   ): Promise<PostDto> {
     const p = await own(me, id);
     if (p.status === "processing")
       throw new AppError("CONFLICT", "That post is still being processed.");
+    if (patch.replyPolicy !== undefined && p.parent_id)
+      throw new AppError("VALIDATION_ERROR", "Only the original post can limit who replies.");
     if (patch.audience !== undefined && p.parent_id)
       throw new AppError(
         "VALIDATION_ERROR",
@@ -314,6 +423,7 @@ export function createExpressService(ctx: AppContext) {
       update posts set
         body = ${body === undefined ? sql`body` : sql`${body}`},
         audience = ${patch.audience === undefined ? sql`audience` : sql`${patch.audience}`},
+        reply_policy = ${patch.replyPolicy === undefined ? sql`reply_policy` : sql`${patch.replyPolicy}`},
         edited_at = ${bodyChanged && p.status === "published" ? sql`now()` : sql`edited_at`},
         updated_at = now()
       where id = ${id} and author_id = ${me}`);
@@ -356,6 +466,9 @@ export function createExpressService(ctx: AppContext) {
       audience: Audience | null;
       caption: string | null;
       clientId: string;
+      replyPolicy?: ReplyPolicy | undefined;
+      challenge?: boolean | undefined;
+      style?: VoiceStyle | null | undefined;
     },
     audio: { data: Buffer; seconds: number; kind: "natural" | "musical" },
   ): Promise<PostDto> {
@@ -365,8 +478,10 @@ export function createExpressService(ctx: AppContext) {
     const key = newKey("posts", id, "mp3");
     await storage.put(key, audio.data);
     const ins = await db.execute<{ id: string }>(sql`
-      insert into posts (id, author_id, parent_id, kind, body, audience, status, voice_key, voice_seconds, voice_kind, client_id, published_at)
-      values (${id}, ${me}, ${x.parent}, 'voice', ${x.caption}, ${x.audience}, 'published', ${key}, ${audio.seconds}, ${audio.kind}, ${x.clientId}, now())
+      insert into posts (id, author_id, parent_id, kind, body, audience, status, voice_key, voice_seconds, voice_kind, client_id, published_at,
+                         reply_policy, challenge, voice_style)
+      values (${id}, ${me}, ${x.parent}, 'voice', ${x.caption}, ${x.audience}, 'published', ${key}, ${audio.seconds}, ${audio.kind}, ${x.clientId}, now(),
+              ${x.replyPolicy ?? "everyone"}, ${x.challenge ?? false}, ${x.style ? JSON.stringify(x.style) : null}::jsonb)
       on conflict (author_id, client_id) where client_id is not null do nothing
       returning id`);
     if (!ins.rows[0]) {
@@ -381,11 +496,19 @@ export function createExpressService(ctx: AppContext) {
     const dup = await existingByClient(me, m.clientId);
     if (dup) return dto(me, dup.id);
     const caption = cleanCaption(m.caption);
+    assertChallenge(m.audience, m.challenge);
     const a = await processVoiceIntro(buf, MAX_POST_VOICE_SECONDS, MAX_POST_AUDIO_BYTES);
     // An upload is only ever labelled natural: "musical" comes exclusively from the voice engine.
     return insertVoice(
       me,
-      { parent: null, audience: m.audience, caption, clientId: m.clientId },
+      {
+        parent: null,
+        audience: m.audience,
+        caption,
+        clientId: m.clientId,
+        replyPolicy: m.replyPolicy,
+        challenge: m.challenge,
+      },
       { ...a, kind: "natural" },
     );
   }
@@ -393,11 +516,21 @@ export function createExpressService(ctx: AppContext) {
     const dup = await existingByClient(me, m.clientId);
     if (dup) return dto(me, dup.id);
     const caption = cleanCaption(m.caption);
+    assertChallenge(m.audience, m.challenge);
+    const style = m.shareStyle ? await fetchSavedStyle(env, savedId) : null;
     const raw = await fetchSavedMusicalAudio(env, savedId);
     const a = await processVoiceIntro(raw, MAX_POST_VOICE_SECONDS, MAX_POST_AUDIO_BYTES);
     return insertVoice(
       me,
-      { parent: null, audience: m.audience, caption, clientId: m.clientId },
+      {
+        parent: null,
+        audience: m.audience,
+        caption,
+        clientId: m.clientId,
+        replyPolicy: m.replyPolicy,
+        challenge: m.challenge,
+        style,
+      },
       { ...a, kind: "musical" },
     );
   }
@@ -406,7 +539,23 @@ export function createExpressService(ctx: AppContext) {
   async function replyTarget(me: string, postId: string): Promise<string> {
     const t = await row(me, postId); // visibility incl. blocks: a blocked person can't reply
     if (t.status !== "published") throw NOT_FOUND();
+    if (!t.can_reply)
+      throw new AppError("FORBIDDEN", "The author has limited who can reply to this.");
     return t.parent_id ?? t.id;
+  }
+  /** Spam guards for public replies: no repeated text, and a ceiling per person per thread. */
+  async function guardReply(me: string, root: string, body: string | null): Promise<void> {
+    const r = await db.execute<{ n: number; dup: boolean }>(sql`
+      select count(*)::int as n,
+             coalesce(bool_or(${body}::text is not null and body is not null and lower(body) = lower(${body}::text)
+                              and published_at > now() - interval '10 minutes'), false) as dup
+      from posts where parent_id = ${root} and author_id = ${me} and published_at > now() - interval '1 hour'`);
+    if (r.rows[0]?.dup) throw new AppError("CONFLICT", "You already said that here a moment ago.");
+    if ((r.rows[0]?.n ?? 0) >= REPLIES_PER_THREAD_PER_HOUR)
+      throw new AppError(
+        "RATE_LIMITED",
+        "That's a lot of replies in one conversation. Give it a little while.",
+      );
   }
   async function replyText(
     me: string,
@@ -415,6 +564,11 @@ export function createExpressService(ctx: AppContext) {
   ): Promise<PostDto> {
     const root = await replyTarget(me, postId);
     const body = cleanText(i.body, REPLY_TEXT_MAX);
+    if (LINK_LIKE.test(body))
+      throw new AppError("VALIDATION_ERROR", "Links aren't allowed in replies.");
+    const retry = await existingByClient(me, i.clientId);
+    if (retry) return dto(me, retry.id);
+    await guardReply(me, root, body);
     const id = randomUUID();
     await db.execute(sql`
       insert into posts (id, author_id, parent_id, kind, body, status, client_id, published_at)
@@ -432,6 +586,7 @@ export function createExpressService(ctx: AppContext) {
     const root = await replyTarget(me, postId);
     const dup = await existingByClient(me, clientId);
     if (dup) return dto(me, dup.id);
+    await guardReply(me, root, null);
     const a = await processVoiceIntro(buf, MAX_REPLY_VOICE_SECONDS, MAX_POST_AUDIO_BYTES);
     return insertVoice(
       me,
@@ -448,6 +603,7 @@ export function createExpressService(ctx: AppContext) {
     const root = await replyTarget(me, postId);
     const dup = await existingByClient(me, clientId);
     if (dup) return dto(me, dup.id);
+    await guardReply(me, root, null);
     const raw = await fetchSavedMusicalAudio(env, savedId);
     const a = await processVoiceIntro(raw, MAX_REPLY_VOICE_SECONDS, MAX_POST_AUDIO_BYTES);
     return insertVoice(
@@ -648,6 +804,7 @@ export function createExpressService(ctx: AppContext) {
     remove,
     media,
     forReport,
+    visibleRow: row,
     idle: () => queue.idle(),
   };
 }

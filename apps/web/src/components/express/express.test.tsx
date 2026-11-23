@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { PostDto } from "@veya/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkVideoFile, clock, expressApi, uploadVideo } from "@/lib/express-client";
@@ -37,6 +37,15 @@ const base: PostDto = {
   publishedAt: new Date(2026, 10, 20, 10).toISOString(),
   editedAt: null,
   canReply: true,
+  replyPolicy: "everyone",
+  challenge: false,
+  reactions: { like: 0, love: 0, laugh: 0, moved: 0 },
+  myReaction: null,
+  reposts: 0,
+  iReposted: false,
+  repostedBy: null,
+  authorFollowing: "following",
+  styleShared: false,
 };
 const noop = () => undefined;
 const card = (o: Partial<PostDto>, extra: Partial<Parameters<typeof PostCard>[0]> = {}) =>
@@ -220,5 +229,88 @@ describe("PostCard", () => {
   it("links to the thread with a reply count", () => {
     card({ replyCount: 3 });
     expect(screen.getByRole("link", { name: "3 replies" }).getAttribute("href")).toBe("/p/p1");
+  });
+});
+
+describe("engagement", () => {
+  const fresh = (o: Partial<PostDto> = {}) => ({ ...base, ...o });
+  it("reacts once, replaces on another kind, and toggles off on the same one", async () => {
+    const react = vi.spyOn(expressApi, "react").mockResolvedValue({ post: base });
+    const unreact = vi.spyOn(expressApi, "unreact").mockResolvedValue(undefined);
+    vi.spyOn(expressApi, "get")
+      .mockResolvedValueOnce({ post: fresh({ myReaction: "love" }) })
+      .mockResolvedValue({ post: fresh() });
+    card({});
+    fireEvent.click(screen.getByRole("button", { name: /^Love/ }));
+    await waitFor(() => expect(react).toHaveBeenCalledWith("p1", "love"));
+    expect(unreact).not.toHaveBeenCalled();
+    cleanup();
+    card({ myReaction: "love", reactions: { like: 0, love: 1, laugh: 0, moved: 0 } });
+    const on = screen.getByRole("button", { name: /^Love/ });
+    expect(on.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(on);
+    await waitFor(() => expect(unreact).toHaveBeenCalledWith("p1"));
+  });
+  it("cannot react to or share your own post", () => {
+    card({ mine: true, audience: "public" });
+    expect((screen.getByRole("button", { name: /^Like/ }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(screen.queryByRole("button", { name: /^Share/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continue privately" })).toBeNull();
+  });
+  it("does not offer sharing on a reply", () => {
+    card({ parentId: "root" });
+    expect(screen.queryByRole("button", { name: /^Share/ })).toBeNull();
+  });
+  it("shows who shared a post and marks challenges", () => {
+    card({
+      challenge: true,
+      repostedBy: { username: "bo", displayName: "Bo", avatarUrl: null },
+    });
+    expect(screen.getByText("Challenge")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Bo" }).getAttribute("href")).toBe("/u/bo");
+    expect(screen.getByRole("link", { name: "Respond to the challenge" })).toBeTruthy();
+  });
+  it("invites privately with a note and explains that they decide", async () => {
+    const go = vi
+      .spyOn(expressApi, "continuePrivately")
+      .mockResolvedValue({ result: { kind: "invitation", invitationId: "i1", status: "pending" } });
+    card({});
+    fireEvent.click(screen.getByRole("button", { name: "Continue privately" }));
+    expect(screen.getByText(/They decide whether to accept/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Loved this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("p1", "Loved this"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Invitation sent/));
+  });
+  it("shows the server's reason when the person can't be invited", async () => {
+    const { IdentityError } = await import("@/lib/identity-client");
+    vi.spyOn(expressApi, "continuePrivately").mockRejectedValue(
+      new IdentityError("api", "They aren't taking invitations right now.", { status: 403 }),
+    );
+    card({});
+    fireEvent.click(screen.getByRole("button", { name: "Continue privately" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toMatch(/aren't taking invitations/),
+    );
+  });
+  it("offers a shared musical style only when the author shared it", () => {
+    card({
+      kind: "voice",
+      voice: { kind: "musical", seconds: 5, url: "/a" },
+      styleShared: true,
+    } as Partial<PostDto>);
+    expect(screen.getByRole("link", { name: "Use this style" }).getAttribute("href")).toContain(
+      "/voice?style=p1",
+    );
+    cleanup();
+    card({ kind: "voice", voice: { kind: "musical", seconds: 5, url: "/a" } } as Partial<PostDto>);
+    expect(screen.queryByRole("link", { name: "Use this style" })).toBeNull();
+  });
+  it("shows no engagement controls to signed-out visitors", () => {
+    card({}, { signedIn: false });
+    expect(screen.queryByRole("group", { name: "Reactions" })).toBeNull();
   });
 });
