@@ -52,6 +52,16 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | 29 | **No notifications for engagement.** | Authors miss replies and invitations from posts. | Planned with notifications. |
 | 30 | **Style reuse relies on the engine's bearer `savedId`.** | The API cannot prove the author owns the saved result. | Same limitation as ADR 0014 item 5; engine auth is on the V5 list. |
 
+## Feed and discovery (Prompt 8)
+
+| # | Risk | Impact | Mitigation / status |
+|---|---|---|---|
+| 31 | **Ranking is unvalidated with real users.** | Weights may not produce meaningful interaction. | Explainable weights in one file; tune with real data. |
+| 32 | **Bounded candidate pool and per-instance caches.** | Repeats on quiet networks; inconsistent across instances. | Documented; shared cache and larger pool when measured. |
+| 33 | **Topic/hashtag spam and gaming.** | Trending can be manipulated by a few accounts. | ≥2 distinct authors required; reports and blocks; reputation is future work. |
+| 34 | **Analytics are counts and can be bypassed or under-counted** (opt-out, GPC, blockers). | Insights understate real activity. | Stated in the UI; privacy preferred over precision. |
+| 35 | **Communities absent.** | Requested discovery surface missing. | Not faked; future milestone. |
+
 ## Known limitations of this foundation
 
 - Authentication exists (ADR 0011) but see docs/identity.md for its limitations.

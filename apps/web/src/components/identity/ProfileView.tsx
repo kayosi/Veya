@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { IdentityError, idApi, mediaSrc } from "@/lib/identity-client";
 import { countryName, languageName, OPEN_TO_LABELS } from "@/lib/reference-data";
+import { tracker } from "@/lib/tracker";
 import { Avatar } from "../Avatar";
 import { Button, ButtonLink } from "../Button";
 import { Chip } from "../Chip";
@@ -54,6 +55,11 @@ export function ProfileView({ username }: { username: string }) {
       .then((r) => setCatalog(r.items))
       .catch(() => undefined);
   }, []);
+
+  const visited = load.kind === "ok" && !load.profile.isSelf ? load.profile.username : null;
+  useEffect(() => {
+    if (visited && status === "signedIn") tracker.profileVisit(visited);
+  }, [visited, status]);
 
   if (load.kind === "loading") return <StatePanel kind="loading" title="Loading profile…" />;
   if (load.kind === "notFound")

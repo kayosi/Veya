@@ -145,6 +145,8 @@ export const updatePreferencesSchema = z
     sendReadReceipts: z.boolean(),
     notifyInvites: z.boolean(),
     notifyProductEmail: z.boolean(),
+    /** Don't record impressions, plays, profile visits or return visits for me. */
+    analyticsOptOut: z.boolean(),
   })
   .partial()
   .strict();

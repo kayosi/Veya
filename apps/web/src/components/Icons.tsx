@@ -97,3 +97,10 @@ export const ChatIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M4 5h16v11H9l-5 4z" />
   </Icon>
 );
+
+export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </Icon>
+);

@@ -91,3 +91,5 @@ media_assets                                   (storage key, mime, bytes, durati
 ### Engagement (migration 0006)
 
 `posts` gains `reply_policy` (everyone | followers | nobody), `challenge` (roots only, never video) and `voice_style` (jsonb `{mode, params}`, musical posts only), with partial indexes for recent replies and challenges. `post_reactions (post_id, user_id, kind)` and `reposts (post_id, user_id)` have composite primary keys (so duplicates are impossible) and cascade on post and user deletion. `invitations.context_post_id` (set null on post delete) records the discussion an invitation came from. See [ADR 0015](adr/0015-social-graph-and-engagement.md).
+
+Migration `0007_discover` adds `post_tags` (hashtags), `post_stats_daily`, `profile_visits_daily`, `activity_days` (aggregate counters only; no IP/device/visitor identity), the transient `event_seen` dedupe table (purged after 2 days), `user_preferences.analytics_opt_out`, and indexes for full-text search, discovery and prefix lookup. See [ADR 0016](adr/0016-feed-and-discovery.md).

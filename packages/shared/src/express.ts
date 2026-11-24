@@ -126,6 +126,15 @@ export const feedQuerySchema = z.object({
   /** latest: public posts · following: people you follow (and their reposts) · user · mine ·
    *  active: public conversations with several people replying lately · challenges: open voice prompts. */
   scope: z.enum(["latest", "following", "user", "mine", "active", "challenges"]).default("latest"),
+  /** Only this kind of post. "musical" is a voice post made musical; "voice" is natural voice. */
+  kind: z.enum(["all", "voice", "musical", "text", "video"]).default("all"),
+  /** Only posts with this hashtag (without the #). */
+  tag: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[\p{L}\p{N}_]{2,40}$/u)
+    .optional(),
   username: z.string().min(1).max(40).optional(),
   cursor: z.string().max(512).optional(),
   limit: z.coerce.number().int().min(1).max(30).default(15),

@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { IdentityError, idApi } from "./identity-client";
+import { tracker } from "./tracker";
 
 type Status = "loading" | "signedIn" | "signedOut" | "error";
 interface AuthValue {
@@ -50,6 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Usage counters (ranking and author insights) run only for a signed-in, verified person.
+  const tracking = status === "signedIn" && me?.emailVerified === true;
+  useEffect(() => {
+    tracker.setEnabled(tracking);
+    if (tracking) tracker.visit();
+  }, [tracking]);
 
   const setMe = useCallback((user: MeDto) => {
     setMeState(user);

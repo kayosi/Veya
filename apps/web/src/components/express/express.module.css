@@ -202,3 +202,27 @@
   border-color: var(--color-primary);
   background: color-mix(in srgb, var(--color-primary) 14%, transparent);
 }
+
+.hashtag {
+  color: var(--color-text-link, var(--color-primary));
+  text-decoration: none;
+}
+.hashtag:hover {
+  text-decoration: underline;
+}
+.why {
+  margin: 0;
+  font-size: var(--text-caption-size);
+  color: var(--color-text-secondary);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.cold {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}

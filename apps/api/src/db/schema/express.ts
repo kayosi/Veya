@@ -117,6 +117,14 @@ export const posts = pgTable(
     index("posts_challenges_idx")
       .on(sql`${t.publishedAt} desc`, t.id)
       .where(sql`${t.challenge} and ${t.status} = 'published'`),
+    // Post search: full text over published top-level posts ('simple' = no language assumptions).
+    index("posts_fts_idx")
+      .using("gin", sql`to_tsvector('simple', coalesce(${t.body}, ''))`)
+      .where(sql`${t.parentId} is null and ${t.status} = 'published'`),
+    // Discovery candidates: recent public voice/video/text roots by kind.
+    index("posts_discover_idx")
+      .on(sql`${t.publishedAt} desc`, t.kind, t.voiceKind)
+      .where(sql`${t.parentId} is null and ${t.status} = 'published' and ${t.audience} = 'public'`),
     // Housekeeping: stuck/failed uploads.
     index("posts_stuck_idx").on(t.updatedAt).where(sql`${t.status} in ('processing', 'failed')`),
   ],

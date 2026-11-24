@@ -188,6 +188,7 @@ export function createUserService(ctx: AppContext) {
         notifyMessages: prefs.notifyMessages,
         notifyInvites: prefs.notifyInvites,
         notifyProductEmail: prefs.notifyProductEmail,
+        analyticsOptOut: prefs.analyticsOptOut,
         sendReadReceipts: prefs.sendReadReceipts,
       },
     };

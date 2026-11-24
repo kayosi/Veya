@@ -13,6 +13,9 @@ import { AppError, toErrorBody } from "./lib/errors";
 import { createStorage, type ObjectStorage } from "./lib/storage";
 import { authRoutes } from "./modules/auth/routes";
 import { cookieName, resolveSession } from "./modules/auth/session";
+import { type AnalyticsService, createAnalyticsService } from "./modules/discover/analytics";
+import { discoverRoutes } from "./modules/discover/routes";
+import { createDiscoverService, type DiscoverService } from "./modules/discover/service";
 import { expressRoutes } from "./modules/express/routes";
 import { type ExpressService, expressFor } from "./modules/express/service";
 import { healthRoutes } from "./modules/health/routes";
@@ -132,12 +135,15 @@ export async function buildApp({
   };
   // Exposed so tests and shutdown code can wait for background video jobs.
   app.decorate("express", expressFor(ctx));
+  app.decorate("analytics", createAnalyticsService(ctx.db));
+  app.decorate("discover", createDiscoverService(ctx, expressFor(ctx)));
   await app.register(authRoutes, ctx);
   await app.register(meRoutes, ctx);
   await app.register(userRoutes, ctx);
   await app.register(meetRoutes, ctx);
   await app.register(talkRoutes, ctx);
   await app.register(expressRoutes, ctx);
+  await app.register(discoverRoutes, ctx);
 
   return app;
 }
@@ -145,5 +151,7 @@ export async function buildApp({
 declare module "fastify" {
   interface FastifyInstance {
     express: ExpressService;
+    analytics: AnalyticsService;
+    discover: DiscoverService;
   }
 }

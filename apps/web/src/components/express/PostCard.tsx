@@ -9,7 +9,7 @@ import {
   type ReplyPolicy,
 } from "@veya/shared";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AUDIENCE_LABEL, clock, expressApi, REPLY_POLICY_LABEL } from "@/lib/express-client";
 import { IdentityError, mediaSrc } from "@/lib/identity-client";
 import { shortWhen } from "@/lib/talk-utils";
@@ -18,6 +18,8 @@ import { Button } from "../Button";
 import { ReportDialog } from "../talk/ReportDialog";
 import { EngagementBar } from "./EngagementBar";
 import styles from "./express.module.css";
+import { PostBody } from "./PostBody";
+import { mediaTracking, usePostTracking } from "./usePostTracking";
 
 export interface PostCardProps {
   post: PostDto;
@@ -41,6 +43,8 @@ export function PostCard({
   signedIn,
 }: PostCardProps) {
   const [mode, setMode] = useState<"view" | "edit" | "delete" | "report">("view");
+  const card = useRef<HTMLElement>(null);
+  usePostTracking(card, post, signedIn);
   const [text, setText] = useState(post.body ?? "");
   const [audience, setAudience] = useState<Audience>(post.audience ?? "public");
   const [policy, setPolicy] = useState<ReplyPolicy>(post.replyPolicy ?? "everyone");
@@ -83,6 +87,7 @@ export function PostCard({
   const canDelete = post.mine || (isReply && threadOwner);
   return (
     <article
+      ref={card}
       className={`${styles.card} ${isReply ? styles.reply : ""}`}
       aria-label={`Post by ${post.author.displayName}`}
     >
@@ -186,7 +191,7 @@ export function PostCard({
         </form>
       ) : (
         <>
-          {post.body ? <p className={styles.body}>{post.body}</p> : null}
+          {post.body ? <PostBody text={post.body} /> : null}
           {post.image ? (
             // biome-ignore lint/performance/noImgElement: media comes from the access-checked API, not the Next image optimizer
             <img
@@ -206,22 +211,22 @@ export function PostCard({
                 </span>
                 <span className={styles.muted}>{clock(post.voice.seconds)}</span>
               </div>
-              {/* biome-ignore lint/a11y/useMediaCaption: user-recorded voice; transcripts are a later milestone */}
               <audio
                 className={styles.audio}
                 controls
                 preload="none"
                 src={mediaSrc(post.voice.url)}
+                {...mediaTracking(post.id, signedIn && !post.mine)}
               />
             </div>
           ) : null}
           {post.video ? (
-            // biome-ignore lint/a11y/useMediaCaption: user video; captions are a later milestone
             <video
               className={styles.media}
               controls
               playsInline
               preload="metadata"
+              {...mediaTracking(post.id, signedIn && !post.mine)}
               poster={mediaSrc(post.video.thumbUrl)}
               src={mediaSrc(post.video.url)}
               aria-label={`Video, ${clock(post.video.seconds)}`}

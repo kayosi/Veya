@@ -39,10 +39,13 @@ const opts = (o: ShareOptions) => ({
 });
 
 export const expressApi = {
-  feed: (scope: FeedScope, o: { username?: string; cursor?: string | null } = {}) =>
+  feed: (
+    scope: FeedScope,
+    o: { username?: string; cursor?: string | null; kind?: string; tag?: string } = {},
+  ) =>
     call<FeedPage>(
       "GET",
-      `/v1/posts?${qs({ scope, username: o.username, cursor: o.cursor ?? undefined, limit: "15" })}`,
+      `/v1/posts?${qs({ scope, username: o.username, kind: o.kind === "all" ? undefined : o.kind, tag: o.tag, cursor: o.cursor ?? undefined, limit: "15" })}`,
     ),
   get: (id: string) => call<{ post: PostDto }>("GET", `/v1/posts/${id}`),
   replies: (id: string, cursor?: string | null) =>

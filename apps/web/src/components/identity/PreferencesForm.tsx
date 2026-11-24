@@ -146,6 +146,11 @@ export function PreferencesForm({
             checked={p.notifyProductEmail}
             onChange={(v) => set("notifyProductEmail", v)}
           />
+          <CheckboxField
+            label="Don't record what I view or play (feed insights for authors and ranking then ignore my activity)"
+            checked={p.analyticsOptOut}
+            onChange={(v) => set("analyticsOptOut", v)}
+          />
           <p className={styles.muted}>
             Security emails (password and email changes) can't be turned off. These choices are
             saved now; notifications start when messaging and invitations launch.

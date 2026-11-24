@@ -1,3 +1,4 @@
+export * from "./discover";
 export * from "./engage";
 export * from "./errors";
 export * from "./express";

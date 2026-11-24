@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { createdAt, deletedAt, primaryId, updatedAt } from "./conventions";
 
 /**
@@ -67,6 +76,9 @@ export const profiles = pgTable(
   (t) => [
     // Handles are case-insensitive unique without needing the citext extension.
     uniqueIndex("profiles_handle_lower_uidx").on(sql`lower(${t.handle})`),
+    // People search: prefix matches on handle and display name (LIKE 'abc%' needs text_pattern_ops).
+    index("profiles_handle_prefix_idx").on(sql`${t.handle} text_pattern_ops`),
+    index("profiles_display_prefix_idx").on(sql`lower(${t.displayName}) text_pattern_ops`),
     check("profiles_handle_format_check", sql`${t.handle} ~ '^[a-z][a-z0-9_]{2,29}$'`),
     check(
       "profiles_display_name_length_check",

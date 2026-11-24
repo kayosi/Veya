@@ -23,8 +23,10 @@ import type { AppContext } from "../../lib/context";
 import { AppError } from "../../lib/errors";
 import { MAX_POST_AUDIO_BYTES, processPostImage, processVoiceIntro } from "../../lib/media";
 import { avatarUrl } from "../../lib/media-urls";
+import { pgArray } from "../../lib/sql";
 import { JobQueue, probeVideo, sniffVideoContainer, transcodeVideo } from "../../lib/video";
 import { fetchSavedMusicalAudio, fetchSavedStyle } from "../../lib/voice-engine";
+import { syncTags } from "../discover/tags";
 import { cardsFor } from "../talk/core";
 import {
   engagementColsSql,
@@ -234,6 +236,8 @@ export function createExpressService(ctx: AppContext) {
     viewer: string | null,
     q: {
       scope: "latest" | "following" | "user" | "mine" | "active" | "challenges";
+      kind?: "all" | "voice" | "musical" | "text" | "video";
+      tag?: string;
       username?: string;
       cursor?: string;
       limit: number;
@@ -282,6 +286,12 @@ export function createExpressService(ctx: AppContext) {
         union all
         select rp.post_id, rp.created_at, rp.user_id from reposts rp where rp.user_id = ${target}`;
     }
+    if (q.kind === "voice") outer = sql`${outer} and x.kind = 'voice' and x.voice_kind = 'natural'`;
+    else if (q.kind === "musical")
+      outer = sql`${outer} and x.kind = 'voice' and x.voice_kind = 'musical'`;
+    else if (q.kind === "text" || q.kind === "video") outer = sql`${outer} and x.kind = ${q.kind}`;
+    if (q.tag)
+      outer = sql`${outer} and exists(select 1 from post_tags pt where pt.post_id = x.id and pt.tag = ${q.tag})`;
     const cur = decodeCursor(q.cursor);
     const after = cur
       ? sql`and (it.at, x.id, coalesce(it.reposter_id, ${ZERO}::uuid)) < (${cur.at}::timestamptz, ${cur.id}::uuid, ${cur.rp}::uuid)`
@@ -300,6 +310,19 @@ export function createExpressService(ctx: AppContext) {
       posts: await toDtos(page, viewer),
       nextCursor: rows.length > q.limit && last ? encodeCursor(last) : null,
     };
+  }
+
+  /** Posts by id in the given order, keeping only those this viewer may see right now. */
+  async function hydrate(viewer: string | null, ids: string[]): Promise<PostDto[]> {
+    if (ids.length === 0) return [];
+    const rows = await visibleRows(
+      viewer,
+      sql`x.id = any(${pgArray(ids, "uuid")}) and x.parent_id is null`,
+      sql`limit ${ids.length}`,
+    );
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const ordered = ids.flatMap((i) => (byId.has(i) ? [byId.get(i) as PostRow] : []));
+    return toDtos(ordered, viewer);
   }
 
   async function replies(
@@ -385,6 +408,7 @@ export function createExpressService(ctx: AppContext) {
               ${i.draft ? null : sql`now()`}, ${i.replyPolicy ?? "everyone"}, ${i.challenge ?? false})
       on conflict (author_id, client_id) where client_id is not null do nothing`);
     const ex = await existingByClient(me, i.clientId);
+    await syncTags(db, ex?.id ?? id, body);
     return dto(me, ex?.id ?? id);
   }
 
@@ -427,6 +451,7 @@ export function createExpressService(ctx: AppContext) {
         edited_at = ${bodyChanged && p.status === "published" ? sql`now()` : sql`edited_at`},
         updated_at = now()
       where id = ${id} and author_id = ${me}`);
+    if (bodyChanged && !p.parent_id) await syncTags(db, id, body);
     return dto(me, id);
   }
 
@@ -489,6 +514,7 @@ export function createExpressService(ctx: AppContext) {
       const ex = await existingByClient(me, x.clientId);
       return dto(me, ex?.id ?? id);
     }
+    if (!x.parent) await syncTags(db, id, x.caption);
     return dto(me, id);
   }
 
@@ -659,6 +685,7 @@ export function createExpressService(ctx: AppContext) {
         const ex = await existingByClient(me, m.clientId);
         return dto(me, ex?.id ?? id);
       }
+      await syncTags(db, id, caption);
       const accepted = queue.tryEnqueue(() => processVideo(id, f, container));
       if (!accepted) {
         await db.execute(sql`delete from posts where id = ${id}`);
@@ -787,6 +814,7 @@ export function createExpressService(ctx: AppContext) {
 
   return {
     feed,
+    hydrate,
     get,
     replies,
     createText,

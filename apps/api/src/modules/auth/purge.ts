@@ -1,6 +1,7 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 import { authThrottle, authTokens, profiles, users } from "../../db/schema";
 import type { AppContext } from "../../lib/context";
+import { createAnalyticsService } from "../discover/analytics";
 import { purgeAuthorPosts } from "../express/maintenance";
 import { purgeDeadSessions } from "./session";
 
@@ -40,6 +41,7 @@ export async function purgeAccounts(
       sql`${authThrottle.windowStartedAt} < now() - interval '1 day' and (${authThrottle.lockedUntil} is null or ${authThrottle.lockedUntil} < now())`,
     );
   await purgeDeadSessions(ctx.db);
+  await createAnalyticsService(ctx.db).purge();
   ctx.log.info({ accountsDeleted: due.length }, "purge complete");
   return { accountsDeleted: due.length };
 }
