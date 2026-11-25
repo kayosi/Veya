@@ -10,6 +10,7 @@ import {
 } from "@veya/shared";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { communityApi } from "@/lib/community-client";
 import { AUDIENCE_LABEL, clock, expressApi, REPLY_POLICY_LABEL } from "@/lib/express-client";
 import { IdentityError, mediaSrc } from "@/lib/identity-client";
 import { shortWhen } from "@/lib/talk-utils";
@@ -30,6 +31,8 @@ export interface PostCardProps {
   inThread?: boolean;
   /** True when the signed-in person owns the thread this reply sits in (they may delete any reply). */
   threadOwner?: boolean;
+  /** The viewer moderates the community this post belongs to (they may remove it, with a reason). */
+  moderator?: boolean;
   signedIn: boolean;
 }
 
@@ -40,9 +43,11 @@ export function PostCard({
   onDeleted,
   inThread,
   threadOwner,
+  moderator,
   signedIn,
 }: PostCardProps) {
-  const [mode, setMode] = useState<"view" | "edit" | "delete" | "report">("view");
+  const [mode, setMode] = useState<"view" | "edit" | "delete" | "report" | "modremove">("view");
+  const [reason, setReason] = useState("");
   const card = useRef<HTMLElement>(null);
   usePostTracking(card, post, signedIn);
   const [text, setText] = useState(post.body ?? "");
@@ -114,6 +119,11 @@ export function PostCard({
         </div>
         {post.mine && post.audience ? (
           <span className={styles.tag}>{AUDIENCE_LABEL[post.audience]}</span>
+        ) : null}
+        {post.community ? (
+          <Link href={`/c/${post.community.slug}`} className={styles.tag}>
+            {post.community.name}
+          </Link>
         ) : null}
         {post.status === "draft" ? <span className={styles.tag}>Draft</span> : null}
         {post.challenge ? (
@@ -329,7 +339,51 @@ export function PostCard({
               Report
             </Button>
           ) : null}
+          {moderator && post.community && !post.mine ? (
+            <Button variant="ghost" onClick={() => setMode("modremove")}>
+              Remove (moderator)
+            </Button>
+          ) : null}
         </div>
+      ) : null}
+      {mode === "modremove" && post.community ? (
+        <form
+          className={styles.form}
+          aria-label="Remove from community"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const slug = post.community?.slug;
+            if (!slug) return;
+            void run(async () => {
+              await communityApi.removePost(slug, post.id, reason.trim());
+              onDeleted(post.id);
+            });
+          }}
+        >
+          <label>
+            <span className={styles.muted}>Reason (kept in the moderation log)</span>
+            <input
+              className={styles.field}
+              value={reason}
+              maxLength={200}
+              onChange={(e) => setReason(e.target.value)}
+              disabled={busy}
+            />
+          </label>
+          {error ? (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className={styles.actions}>
+            <Button type="submit" disabled={busy || reason.trim().length < 2}>
+              Remove post
+            </Button>
+            <Button variant="ghost" onClick={() => setMode("view")} disabled={busy}>
+              Cancel
+            </Button>
+          </div>
+        </form>
       ) : null}
     </article>
   );

@@ -10,6 +10,7 @@ import type { AppContext } from "../../lib/context";
 import { validate } from "../../lib/errors";
 import { HOUR, limit, MIN } from "../../lib/limits";
 import { authGuard } from "../auth/session";
+import { notifierFor } from "../notifications/notifier";
 import { createUserService } from "../users/service";
 import { getAvailability, setAvailability } from "./availability";
 import { discover } from "./discovery";
@@ -24,7 +25,7 @@ export async function meetRoutes(app: FastifyInstance, ctx: AppContext) {
     k ? `/v1/users/${u}/avatar?v=${k.split("/").pop()?.slice(0, 8)}` : null;
   const voiceUrl = (u: string, k: string | null) =>
     k ? `/v1/users/${u}/voice-intro?v=${k.split("/").pop()?.slice(0, 8)}` : null;
-  const invites = createInvitationService(db, users, avatarUrl);
+  const invites = createInvitationService(db, users, avatarUrl, notifierFor(ctx));
   const me = (req: FastifyRequest) => req.auth as NonNullable<typeof req.auth>;
   // Meeting people needs a confirmed email: it raises the cost of throw-away accounts used for harassment.
   const verified = { preHandler: authGuard({ requireVerifiedEmail: true }) };

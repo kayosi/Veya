@@ -15,6 +15,7 @@ import {
 import { sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { AppError } from "../../lib/errors";
+import type { Notifier } from "../notifications/notifier";
 import { ensureDirectConversation } from "../talk/direct";
 import type { UserService } from "../users/service";
 import { type ContactPolicy, contactAllowed, resolveAccess } from "../users/visibility";
@@ -68,6 +69,7 @@ export function createInvitationService(
   db: Database,
   users: UserService,
   avatarUrl: (u: string, k: string | null) => string | null,
+  notifier?: Notifier,
 ) {
   /** Overdue pending invitations become expired lazily, for the people involved, before every read or write. */
   const sweep = (userId: string) =>
@@ -128,7 +130,7 @@ export function createInvitationService(
         ]);
     }
 
-    return db.transaction(async (tx) => {
+    const sent = await db.transaction(async (tx) => {
       // Serialise one sender's invitations so the caps below are exact under concurrency.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${senderId}, 0))`);
       await tx.execute(sql`
@@ -226,6 +228,13 @@ export function createInvitationService(
         throw e;
       }
     });
+    await notifier?.notify({
+      userId: targetId,
+      kind: "invitation",
+      actorId: senderId,
+      data: { invitationId: sent.id },
+    });
+    return sent;
   }
 
   /**
@@ -265,6 +274,13 @@ export function createInvitationService(
     // Accepting opens the conversation (established: calls are allowed from the start).
     if (action === "accept")
       await ensureDirectConversation(db, inv.sender_id, inv.recipient_id, true);
+    if (action === "accept")
+      await notifier?.notify({
+        userId: inv.sender_id,
+        kind: "invitation_accepted",
+        actorId: inv.recipient_id,
+        data: { invitationId: id },
+      });
   }
 
   const cursorOf = (at: Date, id: string) =>

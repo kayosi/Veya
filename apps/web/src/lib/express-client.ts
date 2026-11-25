@@ -26,26 +26,41 @@ const form = (blob: Blob, name: string) => {
   return f;
 };
 
-export type FeedScope = "latest" | "following" | "user" | "mine" | "active" | "challenges";
+export type FeedScope =
+  | "latest"
+  | "following"
+  | "user"
+  | "mine"
+  | "active"
+  | "challenges"
+  | "community";
 
 /** Extra choices a person makes when sharing. Booleans travel as strings in upload query strings. */
 export interface ShareOptions {
   replyPolicy?: ReplyPolicy;
   challenge?: boolean;
+  community?: string;
 }
 const opts = (o: ShareOptions) => ({
   ...(o.replyPolicy ? { replyPolicy: o.replyPolicy } : {}),
   ...(o.challenge ? { challenge: "true" } : {}),
+  ...(o.community ? { community: o.community } : {}),
 });
 
 export const expressApi = {
   feed: (
     scope: FeedScope,
-    o: { username?: string; cursor?: string | null; kind?: string; tag?: string } = {},
+    o: {
+      username?: string;
+      cursor?: string | null;
+      kind?: string;
+      tag?: string;
+      community?: string;
+    } = {},
   ) =>
     call<FeedPage>(
       "GET",
-      `/v1/posts?${qs({ scope, username: o.username, kind: o.kind === "all" ? undefined : o.kind, tag: o.tag, cursor: o.cursor ?? undefined, limit: "15" })}`,
+      `/v1/posts?${qs({ scope, username: o.username, kind: o.kind === "all" ? undefined : o.kind, tag: o.tag, community: o.community, cursor: o.cursor ?? undefined, limit: "15" })}`,
     ),
   get: (id: string) => call<{ post: PostDto }>("GET", `/v1/posts/${id}`),
   replies: (id: string, cursor?: string | null) =>
@@ -61,6 +76,7 @@ export const expressApi = {
     draft?: boolean;
     replyPolicy?: ReplyPolicy;
     challenge?: boolean;
+    community?: string;
   }) => call<{ post: PostDto }>("POST", "/v1/posts", { draft: false, ...p }),
   update: (id: string, p: { body?: string; audience?: Audience; replyPolicy?: ReplyPolicy }) =>
     call<{ post: PostDto }>("PATCH", `/v1/posts/${id}`, p),

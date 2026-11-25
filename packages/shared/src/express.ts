@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { slugSchema } from "./community";
 import type { PersonCard } from "./identity";
 import { clientIdSchema } from "./talk";
 
@@ -63,6 +64,8 @@ export const createTextPostSchema = z
     replyPolicy: replyPolicySchema.default("everyone"),
     /** Ask people to answer with their voice. */
     challenge: z.boolean().default(false),
+    /** Post into this community instead of a personal audience (members only). */
+    community: slugSchema.optional(),
   })
   .strict();
 export const updatePostSchema = z
@@ -91,6 +94,7 @@ export const importVoicePostSchema = z
     challenge: z.boolean().default(false),
     /** Let others open the studio with this post's musical settings. Off unless the author opts in. */
     shareStyle: z.boolean().default(false),
+    community: slugSchema.optional(),
   })
   .strict();
 /** Public replies cannot carry links: the most common way comment sections are used for spam and scams. */
@@ -121,11 +125,16 @@ export const uploadQuerySchema = z.object({
   caption: captionSchema.optional(),
   replyPolicy: replyPolicySchema.default("everyone"),
   challenge: flag,
+  community: slugSchema.optional(),
 });
 export const feedQuerySchema = z.object({
   /** latest: public posts · following: people you follow (and their reposts) · user · mine ·
    *  active: public conversations with several people replying lately · challenges: open voice prompts. */
-  scope: z.enum(["latest", "following", "user", "mine", "active", "challenges"]).default("latest"),
+  scope: z
+    .enum(["latest", "following", "user", "mine", "active", "challenges", "community"])
+    .default("latest"),
+  /** With scope=community: which community. */
+  community: slugSchema.optional(),
   /** Only this kind of post. "musical" is a voice post made musical; "voice" is natural voice. */
   kind: z.enum(["all", "voice", "musical", "text", "video"]).default("all"),
   /** Only posts with this hashtag (without the #). */
@@ -175,6 +184,8 @@ export interface PostDto {
   replyPolicy: ReplyPolicy | null;
   /** An invitation to answer with a voice reply. */
   challenge: boolean;
+  /** Set when the post belongs to a community (it is then visible only as that community allows). */
+  community: { slug: string; name: string } | null;
   /** Counts per reaction (people who are blocked or no longer active are not counted). */
   reactions: Record<ReactionKind, number>;
   myReaction: ReactionKind | null;

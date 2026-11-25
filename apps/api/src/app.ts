@@ -13,6 +13,7 @@ import { AppError, toErrorBody } from "./lib/errors";
 import { createStorage, type ObjectStorage } from "./lib/storage";
 import { authRoutes } from "./modules/auth/routes";
 import { cookieName, resolveSession } from "./modules/auth/session";
+import { communityRoutes } from "./modules/community/routes";
 import { type AnalyticsService, createAnalyticsService } from "./modules/discover/analytics";
 import { discoverRoutes } from "./modules/discover/routes";
 import { createDiscoverService, type DiscoverService } from "./modules/discover/service";
@@ -21,6 +22,10 @@ import { type ExpressService, expressFor } from "./modules/express/service";
 import { healthRoutes } from "./modules/health/routes";
 import { meRoutes } from "./modules/me/routes";
 import { meetRoutes } from "./modules/meet/routes";
+import { notifierFor } from "./modules/notifications/notifier";
+import { type PushService, pushFor } from "./modules/notifications/push";
+import { sendReminders } from "./modules/notifications/reminders";
+import { notificationRoutes } from "./modules/notifications/routes";
 import { Hub } from "./modules/talk/hub";
 import { talkRoutes } from "./modules/talk/routes";
 import { userRoutes } from "./modules/users/routes";
@@ -136,6 +141,11 @@ export async function buildApp({
   // Exposed so tests and shutdown code can wait for background video jobs.
   app.decorate("express", expressFor(ctx));
   app.decorate("analytics", createAnalyticsService(ctx.db));
+  app.decorate("notifications", {
+    push: pushFor(ctx),
+    notifier: notifierFor(ctx),
+    sendReminders: () => sendReminders(ctx),
+  });
   app.decorate("discover", createDiscoverService(ctx, expressFor(ctx)));
   await app.register(authRoutes, ctx);
   await app.register(meRoutes, ctx);
@@ -144,6 +154,8 @@ export async function buildApp({
   await app.register(talkRoutes, ctx);
   await app.register(expressRoutes, ctx);
   await app.register(discoverRoutes, ctx);
+  await app.register(communityRoutes, ctx);
+  await app.register(notificationRoutes, ctx);
 
   return app;
 }
@@ -153,5 +165,10 @@ declare module "fastify" {
     express: ExpressService;
     analytics: AnalyticsService;
     discover: DiscoverService;
+    notifications: {
+      push: PushService;
+      notifier: ReturnType<typeof notifierFor>;
+      sendReminders: () => Promise<number>;
+    };
   }
 }

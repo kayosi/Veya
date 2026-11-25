@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { AppContext } from "../../lib/context";
 import { AppError } from "../../lib/errors";
 import type { createInvitationService } from "../meet/invitations";
+import { notifierFor } from "../notifications/notifier";
 import { cardsFor, directKey } from "../talk/core";
 import type { ExpressService } from "./service";
 
@@ -30,9 +31,20 @@ export function createEngagementService(ctx: AppContext, posts: ExpressService, 
     if (r.author_id === me)
       throw new AppError("VALIDATION_ERROR", "You can't react to your own post.");
     // One reaction per person per post: choosing another kind replaces the first, never adds a second.
-    await db.execute(sql`
+    const up = await db.execute<{ fresh: boolean }>(sql`
       insert into post_reactions (post_id, user_id, kind) values (${r.id}, ${me}, ${kind})
-      on conflict (post_id, user_id) do update set kind = excluded.kind, created_at = now()`);
+      on conflict (post_id, user_id) do update set kind = excluded.kind, created_at = now()
+      returning (xmax = 0) as fresh`);
+    // Tell the author once per new reaction (changing your mind doesn't notify again).
+    if (up.rows[0]?.fresh)
+      await notifierFor(ctx).notify({
+        userId: r.author_id,
+        kind: "reaction",
+        actorId: me,
+        postId: r.parent_id ?? r.id,
+        dedupeKey: `reaction:${r.id}`,
+        data: { reaction: kind },
+      });
     return posts.get(me, r.id);
   }
   async function unreact(me: string, id: string): Promise<void> {

@@ -13,6 +13,7 @@ import type { AppContext } from "../../lib/context";
 import { AppError } from "../../lib/errors";
 import { processVoiceIntro } from "../../lib/media";
 import { fetchSavedMusicalAudio } from "../../lib/voice-engine";
+import { notifierFor } from "../notifications/notifier";
 import type { UserService } from "../users/service";
 import { type ContactPolicy, contactAllowed } from "../users/visibility";
 import { type Card, cardsFor, type MessageRow, messageDto, otherOf } from "./core";
@@ -49,6 +50,7 @@ type SendContent =
 
 export function createTalkService(ctx: AppContext, users: UserService) {
   const { db, hub, storage } = ctx;
+  const notifier = notifierFor(ctx);
 
   /**
    * Loads the conversation as seen by `me`. Anything that is not (or no longer) available to this person —
@@ -469,6 +471,19 @@ export function createTalkService(ctx: AppContext, users: UserService) {
         message: messageDto(inserted, uid, cards.get(me) as Card, read),
       });
     }
+    // One notification line per conversation while unread; muted conversations stay quiet.
+    const loud = await db.execute<{ user_id: string }>(sql`
+      select user_id from conversation_members
+      where conversation_id = ${id} and status = 'active' and user_id <> ${me} and not muted`);
+    for (const m of loud.rows)
+      await notifier.notify({
+        userId: m.user_id,
+        kind: "message",
+        actorId: me,
+        conversationId: id,
+        dedupeKey: `msg:${id}`,
+        data: { voice: voiceKey !== null },
+      });
     const [dto] = await toDtos(me, c, [inserted]);
     return dto as MessageDto;
   }
@@ -550,6 +565,7 @@ export function createTalkService(ctx: AppContext, users: UserService) {
       });
     }
     hub.send(me, { type: "conversation.updated", conversationId: id });
+    await notifier.readConversation(me, id);
   }
 
   async function updateSettings(

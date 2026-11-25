@@ -60,7 +60,13 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | 32 | **Bounded candidate pool and per-instance caches.** | Repeats on quiet networks; inconsistent across instances. | Documented; shared cache and larger pool when measured. |
 | 33 | **Topic/hashtag spam and gaming.** | Trending can be manipulated by a few accounts. | ≥2 distinct authors required; reports and blocks; reputation is future work. |
 | 34 | **Analytics are counts and can be bypassed or under-counted** (opt-out, GPC, blockers). | Insights understate real activity. | Stated in the UI; privacy preferred over precision. |
-| 35 | **Communities absent.** | Requested discovery surface missing. | Not faked; future milestone. |
+| 35 | ~~Communities absent.~~ Built in Prompt 9 (see 36–41). | — | — |
+| 36 | **Push is unverified against real push services.** | Notifications may never reach devices; endpoints, JWT or browser quirks may differ. | OFF without keys and UI hides it; payload-free; in-app centre is the source of truth; test with real FCM/Mozilla/Apple before enabling. |
+| 37 | **Community moderation depends on volunteers and has no report queue for moderators.** | Abuse inside a community may wait for platform review. | Moderator tools and log exist; reports go to the platform; add a moderator queue and a staff console. |
+| 38 | **Private community existence and member lists are visible** (card to anyone with the address; members see members). | Minor privacy leak. | Documented; consider unlisted slugs/invite-only mode. |
+| 39 | **Retention measures are unvalidated.** | We may optimise the wrong signal. | Aggregate definitions in place; validate with real users before acting; no manipulative loops by policy. |
+| 40 | **Notification fan-out is synchronous and in-process** (discussions capped at 200 subscribers). | Large communities could slow posting. | Caps; move to the job queue before raising limits. |
+| 41 | **Realtime events are per instance (in-memory hub).** | Bell updates only reach people connected to the same instance. | Focus refresh covers it; needs pub/sub when scaling out. |
 
 ## Known limitations of this foundation
 

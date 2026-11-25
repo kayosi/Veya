@@ -1,6 +1,7 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 import { authThrottle, authTokens, profiles, users } from "../../db/schema";
 import type { AppContext } from "../../lib/context";
+import { releaseOwnedCommunities } from "../community/maintenance";
 import { createAnalyticsService } from "../discover/analytics";
 import { purgeAuthorPosts } from "../express/maintenance";
 import { purgeDeadSessions } from "./session";
@@ -31,6 +32,7 @@ export async function purgeAccounts(
     );
     for (const m of sent.rows) await ctx.storage.delete(m.voice_key);
     // Their public posts, replies and videos go with them.
+    await releaseOwnedCommunities(ctx, u.id);
     await purgeAuthorPosts(ctx, u.id);
     await ctx.db.delete(users).where(eq(users.id, u.id));
   }
@@ -42,6 +44,9 @@ export async function purgeAccounts(
     );
   await purgeDeadSessions(ctx.db);
   await createAnalyticsService(ctx.db).purge();
+  await ctx.db.execute(sql`
+    delete from notifications
+    where (read_at is not null and read_at < now() - interval '90 days') or created_at < now() - interval '180 days'`);
   ctx.log.info({ accountsDeleted: due.length }, "purge complete");
   return { accountsDeleted: due.length };
 }

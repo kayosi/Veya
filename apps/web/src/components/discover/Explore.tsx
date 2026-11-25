@@ -9,6 +9,7 @@ import { discoverApi } from "@/lib/discover-client";
 import { IdentityError, idApi, mediaSrc } from "@/lib/identity-client";
 import { Avatar } from "../Avatar";
 import { Button } from "../Button";
+import { CommunityList } from "../community/CommunitiesPage";
 import { PostCard } from "../express/PostCard";
 import { StatePanel } from "../StatePanel";
 import styles from "./discover.module.css";
@@ -285,6 +286,17 @@ function Browse() {
   const active = topics.interests.filter((i) => i.posts > 0);
   return (
     <div className={styles.results}>
+      <section aria-label="Communities">
+        <h2>Communities</h2>
+        <CommunityList
+          scope="discover"
+          empty={{
+            title: "No communities yet",
+            description: "Start a conversation space around something you care about.",
+          }}
+        />
+        <Link href="/communities">All communities</Link>
+      </section>
       <section aria-label="Ways to explore">
         <ul className={styles.chips}>
           <li>

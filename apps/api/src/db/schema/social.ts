@@ -29,6 +29,11 @@ export const userPreferences = pgTable(
     sendReadReceipts: boolean("send_read_receipts").notNull().default(true),
     /** Marketing/product email is opt-in. Security email cannot be switched off. */
     notifyProductEmail: boolean("notify_product_email").notNull().default(false),
+    notifyReactions: boolean("notify_reactions").notNull().default(true),
+    notifyReplies: boolean("notify_replies").notNull().default(true),
+    notifyMentions: boolean("notify_mentions").notNull().default(true),
+    notifyCommunity: boolean("notify_community").notNull().default(true),
+    notifyReminders: boolean("notify_reminders").notNull().default(false),
     /** When true, usage events (impressions, plays, profile visits, return visits) are not recorded. */
     analyticsOptOut: boolean("analytics_opt_out").notNull().default(false),
     createdAt: createdAt(),

@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { discoverApi, reasonText } from "@/lib/discover-client";
 import { expressApi, type FeedScope } from "@/lib/express-client";
 import { Button } from "../Button";
+import { PromptCard } from "../community/PromptCard";
 import { StatePanel } from "../StatePanel";
 import styles from "./express.module.css";
 import { PostCard } from "./PostCard";
@@ -38,6 +39,8 @@ export function PostList({
   empty,
   kind = "all",
   tag,
+  community,
+  moderator,
 }: {
   scope: FeedScope;
   username?: string;
@@ -45,6 +48,8 @@ export function PostList({
   empty: { title: string; description: string };
   kind?: FeedKind;
   tag?: string;
+  community?: string;
+  moderator?: boolean;
 }) {
   const [posts, setPosts] = useState<PostDto[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -57,6 +62,7 @@ export function PostList({
         const page = await expressApi.feed(scope, {
           ...(username ? { username } : {}),
           ...(tag ? { tag } : {}),
+          ...(community ? { community } : {}),
           kind,
           cursor,
         });
@@ -71,7 +77,7 @@ export function PostList({
         setMore(false);
       }
     },
-    [scope, username, kind, tag],
+    [scope, username, kind, tag, community],
   );
   useEffect(() => {
     setState("loading");
@@ -111,7 +117,13 @@ export function PostList({
       <ul className={styles.list}>
         {posts.map((p) => (
           <li key={p.id}>
-            <PostCard post={p} onChange={replace} onDeleted={remove} signedIn={signedIn} />
+            <PostCard
+              post={p}
+              onChange={replace}
+              onDeleted={remove}
+              signedIn={signedIn}
+              {...(moderator ? { moderator } : {})}
+            />
           </li>
         ))}
       </ul>
@@ -270,6 +282,7 @@ export function FeedPage({ initialTab }: { initialTab?: string }) {
           <Button>Share</Button>
         </Link>
       </div>
+      <PromptCard />
       <div className={styles.tabs} role="tablist" aria-label="Feed">
         {tabs.map((t) => (
           <button

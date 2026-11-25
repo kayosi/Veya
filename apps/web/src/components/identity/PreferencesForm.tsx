@@ -142,6 +142,31 @@ export function PreferencesForm({
             onChange={(v) => set("notifyInvites", v)}
           />
           <CheckboxField
+            label="Reactions to my posts"
+            checked={p.notifyReactions}
+            onChange={(v) => set("notifyReactions", v)}
+          />
+          <CheckboxField
+            label="Replies and voice replies"
+            checked={p.notifyReplies}
+            onChange={(v) => set("notifyReplies", v)}
+          />
+          <CheckboxField
+            label="Mentions"
+            checked={p.notifyMentions}
+            onChange={(v) => set("notifyMentions", v)}
+          />
+          <CheckboxField
+            label="Community activity (invitations, requests, new discussions you follow)"
+            checked={p.notifyCommunity}
+            onChange={(v) => set("notifyCommunity", v)}
+          />
+          <CheckboxField
+            label="Gentle reminders about invitations waiting for you (at most one a week, off by default)"
+            checked={p.notifyReminders}
+            onChange={(v) => set("notifyReminders", v)}
+          />
+          <CheckboxField
             label="Product news by email"
             checked={p.notifyProductEmail}
             onChange={(v) => set("notifyProductEmail", v)}
@@ -152,8 +177,8 @@ export function PreferencesForm({
             onChange={(v) => set("analyticsOptOut", v)}
           />
           <p className={styles.muted}>
-            Security emails (password and email changes) can't be turned off. These choices are
-            saved now; notifications start when messaging and invitations launch.
+            Security emails (password and email changes) can't be turned off. These choices apply to
+            the notification center and, if you turn it on, to push notifications.
           </p>
         </fieldset>
       ) : null}

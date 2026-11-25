@@ -84,9 +84,9 @@ retention and deletion.
 Start with **PostgreSQL-backed jobs** (e.g. `pg-boss`) to avoid adding Redis on day one. Add Redis only when a
 concrete need appears (rate-limit sharing across instances, pub/sub for realtime fan-out, caching).
 
-## Notifications & feeds (planned)
+## Notifications & feeds (notifications built in Prompt 9)
 
-In-app notifications first (table + SSE/WebSocket push), then web/mobile push. Feeds start as **fan-out-on-read
+In-app notifications (table + the existing WebSocket) and opt-in payload-free Web Push are built; see ADR 0017. Feeds start as **fan-out-on-read
 chronological queries** with proper indexes; ranking and fan-out-on-write are optimisations to earn later.
 
 ## Cross-cutting (implemented in the foundation)
@@ -128,3 +128,5 @@ Target: containerised API + worker + web on a managed platform, managed PostgreS
 Engagement (Prompt 7) adds `express/engagement.ts` (reactions, reposts, style reuse, continue privately) and `users/graph.ts` (connection lists). See [ADR 0015](adr/0015-social-graph-and-engagement.md) and [engagement.md](engagement.md).
 
 Discovery (Prompt 8) adds `modules/discover/` (pure `ranking.ts`, `service.ts` for feed/topics/creators/search, `analytics.ts`, `tags.ts`). Rankings are cached in memory and always re-hydrated through the visibility rule. See [ADR 0016](adr/0016-feed-and-discovery.md) and [discovery.md](discovery.md).
+
+Communities and notifications (Prompt 9) add `modules/community/` (membership, service, routes, maintenance) and `modules/notifications/` (`notifier.ts`, `push.ts`, `service.ts`, `routes.ts`, `reminders.ts`, `retention.ts`). Community discussions are ordinary posts with `community_id`, filtered by the single visibility rule. See [ADR 0017](adr/0017-communities-and-notifications.md) and [communities.md](communities.md).

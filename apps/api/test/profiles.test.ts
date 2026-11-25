@@ -380,6 +380,11 @@ d("profiles, onboarding and media (integration)", () => {
         locationSharing: "off",
         discoveryVisibility: "everyone",
         notifyProductEmail: false,
+        notifyReactions: true,
+        notifyReplies: true,
+        notifyMentions: true,
+        notifyCommunity: true,
+        notifyReminders: false,
         analyticsOptOut: false,
       });
       const next = {
@@ -394,6 +399,11 @@ d("profiles, onboarding and media (integration)", () => {
         notifyInvites: false,
         notifyProductEmail: true,
         sendReadReceipts: false,
+        notifyReactions: false,
+        notifyReplies: false,
+        notifyMentions: false,
+        notifyCommunity: false,
+        notifyReminders: true,
         analyticsOptOut: true,
       };
       expect((await p.client.patch("/v1/me/preferences", next)).json().preferences).toEqual(next);

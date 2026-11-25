@@ -18,6 +18,7 @@ import type { NavItem } from "@/components/Nav";
 import { CallPanel } from "@/components/talk/CallPanel";
 import { AuthProvider } from "@/lib/auth";
 import { CallProvider } from "@/lib/call";
+import { NotificationsProvider } from "@/lib/notifications";
 import { RealtimeProvider } from "@/lib/realtime";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
@@ -60,10 +61,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <AuthProvider>
           <RealtimeProvider>
-            <CallProvider>
-              <AppShell nav={NAV}>{children}</AppShell>
-              <CallPanel />
-            </CallProvider>
+            <NotificationsProvider>
+              <CallProvider>
+                <AppShell nav={NAV}>{children}</AppShell>
+                <CallPanel />
+              </CallProvider>
+            </NotificationsProvider>
           </RealtimeProvider>
         </AuthProvider>
       </body>

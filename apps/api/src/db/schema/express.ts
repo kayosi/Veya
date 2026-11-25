@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { communities } from "./community";
 import { createdAt, primaryId, updatedAt } from "./conventions";
 import { users } from "./identity";
 
@@ -57,6 +58,8 @@ export const posts = pgTable(
     voiceStyle: jsonb("voice_style"),
     /** Client-generated id: a retried upload or publish returns the same post. */
     clientId: uuid("client_id"),
+    /** Community discussions: the community this root post belongs to (audience = 'community'). */
+    communityId: uuid("community_id").references(() => communities.id, { onDelete: "cascade" }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     editedAt: timestamp("edited_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -67,7 +70,7 @@ export const posts = pgTable(
     check("posts_status_check", sql`${t.status} in ('draft', 'processing', 'published', 'failed')`),
     check(
       "posts_audience_check",
-      sql`${t.audience} is null or ${t.audience} in ('public', 'followers', 'private')`,
+      sql`${t.audience} is null or ${t.audience} in ('public', 'followers', 'private', 'community')`,
     ),
     check(
       "posts_voice_kind_check",
@@ -91,6 +94,14 @@ export const posts = pgTable(
           or (${t.kind} = 'voice' and (${t.status} <> 'published' or (${t.voiceKey} is not null and ${t.voiceSeconds} is not null and ${t.voiceKind} is not null)))
           or (${t.kind} = 'video' and (${t.status} <> 'published' or (${t.videoKey} is not null and ${t.thumbKey} is not null)))`,
     ),
+    // A community post has audience 'community' and a community; nothing else may have either.
+    check(
+      "posts_community_check",
+      sql`(${t.audience} = 'community') = (${t.communityId} is not null)`,
+    ),
+    index("posts_community_idx")
+      .on(t.communityId, t.publishedAt.desc())
+      .where(sql`${t.communityId} is not null and ${t.parentId} is null`),
     check("posts_reply_policy_check", sql`${t.replyPolicy} in ('everyone', 'followers', 'nobody')`),
     check(
       "posts_challenge_check",

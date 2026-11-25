@@ -145,6 +145,12 @@ export const updatePreferencesSchema = z
     sendReadReceipts: z.boolean(),
     notifyInvites: z.boolean(),
     notifyProductEmail: z.boolean(),
+    notifyReactions: z.boolean(),
+    notifyReplies: z.boolean(),
+    notifyMentions: z.boolean(),
+    notifyCommunity: z.boolean(),
+    /** A gentle, rare reminder about something concrete (an unanswered invitation). Off unless chosen. */
+    notifyReminders: z.boolean(),
     /** Don't record impressions, plays, profile visits or return visits for me. */
     analyticsOptOut: z.boolean(),
   })

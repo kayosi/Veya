@@ -26,6 +26,7 @@ const base: PostDto = {
   mine: false,
   body: "hello world",
   audience: null,
+  community: null,
   status: "published",
   failure: null,
   voice: null,

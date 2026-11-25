@@ -415,6 +415,7 @@ export function createDiscoverService(ctx: AppContext, posts: ExpressService) {
       select x.id
       from posts x ${POST_JOINS}
       where x.parent_id is null and x.status = 'published'
+        and x.community_id is null
         and to_tsvector('simple', coalesce(x.body, '')) @@ websearch_to_tsquery('simple', ${q})
         and ${visibleSql(viewer)}
       order by ts_rank(to_tsvector('simple', coalesce(x.body, '')), websearch_to_tsquery('simple', ${q})) desc,

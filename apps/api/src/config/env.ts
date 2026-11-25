@@ -70,6 +70,10 @@ const envSchema = z.object({
   TURN_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(3600),
   /** Seconds a call survives its peer's signaling connection being gone before it is ended as "network". */
   CALL_PEER_GRACE_SECONDS: z.coerce.number().int().min(1).max(300).default(30),
+  /** Web Push (VAPID). Without both keys push is OFF and the API says so. Generate with `pnpm push:keys`. */
+  VAPID_PUBLIC_KEY: z.string().min(80).max(100).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(40).max(60).optional(),
+  VAPID_SUBJECT: z.string().max(200).default("mailto:admin@localhost"),
 });
 
 export type Env = Omit<z.infer<typeof envSchema>, "EMAIL_TRANSPORT"> & {

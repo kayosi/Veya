@@ -232,6 +232,7 @@ export type ServerEvent =
   | { type: "call.ended"; callId: string; reason: CallEndReason }
   | { type: "call.signal"; callId: string; data: SignalData }
   | { type: "call.peer"; callId: string; state: "connected" | "reconnecting" | "reconnected" }
+  | { type: "notification.new"; unread: number }
   | { type: "pong" }
   | { type: "error"; code: string; message: string };
 

@@ -16,6 +16,7 @@ import { type SQL, sql } from "drizzle-orm";
  *       · audience = public and the author's profile visibility allows the viewer
  *         (public: anyone · members: any signed-in viewer · followers: an active follower), or
  *       · audience = followers and the viewer actively follows the author.
+ *   · audience = community and the community is public, or the viewer is an active member of it.
  *   Private posts are visible to their author only. A reply additionally needs its own author to be
  *   active and not blocked either way with the viewer.
  * Anonymous viewers (viewer = null) therefore only ever see public posts of public profiles.
@@ -25,7 +26,8 @@ export const POST_JOINS = sql`
   join users u on u.id = p.author_id
   join profiles pr on pr.user_id = p.author_id
   join user_preferences up on up.user_id = p.author_id
-  join users ru on ru.id = x.author_id`;
+  join users ru on ru.id = x.author_id
+  left join communities pc on pc.id = p.community_id`;
 export const POST_FROM = sql`from posts x ${POST_JOINS}`;
 
 export function visibleSql(viewer: string | null): SQL {
@@ -38,6 +40,11 @@ export function visibleSql(viewer: string | null): SQL {
     ? sql`exists(select 1 from follows f where f.follower_id = ${viewer} and f.followee_id = p.author_id and f.status = 'active')`
     : sql`false`;
   const own = viewer ? sql`p.author_id = ${viewer}` : sql`false`;
+  // A community discussion: anyone may read a public community's; a private one's only its active members.
+  const inCommunity = viewer
+    ? sql`or exists(select 1 from community_members cm where cm.community_id = p.community_id
+                    and cm.user_id = ${viewer} and cm.status = 'active')`
+    : sql``;
   const signedIn = sql.raw(viewer ? "true" : "false");
   return sql`(
     ${own}
@@ -50,6 +57,7 @@ export function visibleSql(viewer: string | null): SQL {
            or (up.profile_visibility = 'members' and ${signedIn})
            or (up.profile_visibility = 'followers' and ${follows})))
         or (p.audience = 'followers' and ${follows})
+        or (p.audience = 'community' and (pc.access = 'public' ${inCommunity}))
       )
     )
   ) and (
@@ -122,6 +130,8 @@ export function engagementColsSql(viewer: string | null): SQL {
        when ${sql.raw(viewer ? "false" : "true")} then false
        when x.status <> 'published' then false
        when p.author_id = ${viewer} then true
+       when p.community_id is not null then exists(select 1 from community_members cm
+         where cm.community_id = p.community_id and cm.user_id = ${viewer} and cm.status = 'active')
        when p.reply_policy = 'everyone' then true
        when p.reply_policy = 'followers' then ${follow}
        else false end) as can_reply`;

@@ -1,3 +1,4 @@
+export * from "./community";
 export * from "./discover";
 export * from "./engage";
 export * from "./errors";
@@ -5,5 +6,7 @@ export * from "./express";
 export * from "./health";
 export * from "./identity";
 export * from "./meet";
+export * from "./notifications";
 export * from "./primitives";
+export * from "./prompts";
 export * from "./talk";

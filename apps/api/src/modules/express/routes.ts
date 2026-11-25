@@ -26,6 +26,7 @@ import { HOUR, limit, MIN } from "../../lib/limits";
 import { MAX_POST_AUDIO_BYTES, parseRange } from "../../lib/media";
 import { authGuard } from "../auth/session";
 import { createInvitationService } from "../meet/invitations";
+import { notifierFor } from "../notifications/notifier";
 import { createUserService } from "../users/service";
 import { createEngagementService } from "./engagement";
 import { expressFor } from "./service";
@@ -45,7 +46,7 @@ export async function expressRoutes(app: FastifyInstance, ctx: AppContext) {
   const engage = createEngagementService(
     ctx,
     posts,
-    createInvitationService(ctx.db, createUserService(ctx), avatarUrl),
+    createInvitationService(ctx.db, createUserService(ctx), avatarUrl, notifierFor(ctx)),
   );
   const verified = { preHandler: authGuard({ requireVerifiedEmail: true }) };
   const me = (req: FastifyRequest) => (req.auth as NonNullable<typeof req.auth>).userId;

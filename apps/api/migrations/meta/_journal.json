@@ -57,6 +57,13 @@
       "when": 1795418548705,
       "tag": "0007_discover",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795522188498,
+      "tag": "0008_community",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import { MAX_GROUP_MEMBERS } from "@veya/shared";
 import { sql } from "drizzle-orm";
 import type { AppContext } from "../../lib/context";
 import { AppError } from "../../lib/errors";
+import { notifierFor } from "../notifications/notifier";
 import type { UserService } from "../users/service";
 import { type ContactPolicy, contactAllowed } from "../users/visibility";
 import type { TalkService } from "./service";
@@ -13,6 +14,7 @@ const CANT_ADD = () =>
 
 export function createGroupService(ctx: AppContext, users: UserService, talk: TalkService) {
   const { db, hub, storage } = ctx;
+  const notifier = notifierFor(ctx);
 
   async function candidate(inviter: string, username: string): Promise<string> {
     const row = await users.findByUsername(username);
@@ -48,6 +50,15 @@ export function createGroupService(ctx: AppContext, users: UserService, talk: Ta
       return cid;
     });
     notify(unique, id);
+    for (const u of unique)
+      await notifier.notify({
+        userId: u,
+        kind: "group_invite",
+        actorId: me,
+        conversationId: id,
+        dedupeKey: `ginv:${id}`,
+        data: { title },
+      });
     return id;
   }
 
@@ -94,6 +105,13 @@ export function createGroupService(ctx: AppContext, users: UserService, talk: Ta
           values (${id}, ${target}, 'member', 'invited', ${me})`);
     });
     notify([...(await talk.activeMemberIds(id)), target], id);
+    await notifier.notify({
+      userId: target,
+      kind: "group_invite",
+      actorId: me,
+      conversationId: id,
+      dedupeKey: `ginv:${id}`,
+    });
   }
 
   async function respond(me: string, id: string, accept: boolean): Promise<void> {

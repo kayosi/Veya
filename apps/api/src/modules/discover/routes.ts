@@ -1,4 +1,14 @@
-import { analyticsBatchSchema, discoverFeedQuerySchema, searchQuerySchema } from "@veya/shared";
+import {
+  analyticsBatchSchema,
+  DAILY_TAG,
+  dailyPrompt,
+  discoverFeedQuerySchema,
+  type PromptsDto,
+  searchQuerySchema,
+  WEEKLY_TAG,
+  weeklyChallenge,
+} from "@veya/shared";
+import { sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "../../lib/context";
@@ -25,6 +35,29 @@ export async function discoverRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/v1/discover/creators", limit(env, 60, MIN), async (req, reply) => {
     reply.header("cache-control", "private, no-store");
     return discover.creators(viewer(req));
+  });
+  // Today's conversation prompt and this week's musical challenge. The same for everyone; answering is optional.
+  app.get("/v1/prompts/today", limit(env, 120, MIN), async (_req, reply) => {
+    reply.header("cache-control", "public, max-age=300");
+    const now = new Date();
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const week = weeklyChallenge(now);
+    const count = async (tag: string, since: Date) =>
+      (
+        await ctx.db.execute<{ n: number }>(sql`
+          select count(distinct x.id)::int as n from post_tags t join posts x on x.id = t.post_id
+          where t.tag = ${tag} and x.audience = 'public' and x.status = 'published'
+            and x.parent_id is null and x.published_at >= ${since.toISOString()}::timestamptz`)
+      ).rows[0]?.n ?? 0;
+    const out: PromptsDto = {
+      daily: { ...dailyPrompt(now), tag: DAILY_TAG, answers: await count(DAILY_TAG, day) },
+      weekly: {
+        ...week,
+        tag: WEEKLY_TAG,
+        answers: await count(WEEKLY_TAG, new Date(week.startsAt)),
+      },
+    };
+    return out;
   });
   app.get("/v1/search", limit(env, 60, MIN), async (req, reply) => {
     const q = validate(searchQuerySchema, req.query ?? {});

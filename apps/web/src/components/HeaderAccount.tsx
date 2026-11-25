@@ -7,6 +7,7 @@ import { mediaSrc } from "@/lib/identity-client";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import styles from "./HeaderAccount.module.css";
+import { NotificationBell } from "./notifications/NotificationBell";
 
 export function HeaderAccount() {
   const { status, me, logout } = useAuth();
@@ -21,6 +22,7 @@ export function HeaderAccount() {
   }
   return (
     <span className={styles.account}>
+      <NotificationBell />
       <Link href={`/u/${me.profile.username}`} aria-label="Your profile">
         <Avatar name={me.profile.displayName} src={mediaSrc(me.profile.avatarUrl)} size="sm" />
       </Link>

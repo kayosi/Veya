@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { IdentityError, idApi, mediaSrc } from "@/lib/identity-client";
 import { Avatar } from "../Avatar";
 import { Button } from "../Button";
+import { PushToggle } from "../notifications/PushToggle";
 import { StatePanel } from "../StatePanel";
 import { TextField } from "../TextField";
 import styles from "./identity.module.css";
@@ -60,6 +61,7 @@ function SettingsBody() {
       </Section>
       <Section title="Notifications">
         <PreferencesForm me={me} section="notifications" onSaved={setMe} />
+        <PushToggle />
       </Section>
       <FollowRequests count={me.counts.pendingRequests} />
       <Section title="Sign-in & security">

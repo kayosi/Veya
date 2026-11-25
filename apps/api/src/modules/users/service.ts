@@ -28,6 +28,7 @@ import { fetchSavedMusicalAudio } from "../../lib/voice-engine";
 import { isReservedUsername } from "../auth/usernames";
 import { publicAvailability } from "../meet/availability";
 import { cancelPendingInvitations } from "../meet/pair";
+import { notifierFor } from "../notifications/notifier";
 import {
   type Access,
   contactAllowed,
@@ -188,6 +189,11 @@ export function createUserService(ctx: AppContext) {
         notifyMessages: prefs.notifyMessages,
         notifyInvites: prefs.notifyInvites,
         notifyProductEmail: prefs.notifyProductEmail,
+        notifyReactions: prefs.notifyReactions,
+        notifyReplies: prefs.notifyReplies,
+        notifyMentions: prefs.notifyMentions,
+        notifyCommunity: prefs.notifyCommunity,
+        notifyReminders: prefs.notifyReminders,
         analyticsOptOut: prefs.analyticsOptOut,
         sendReadReceipts: prefs.sendReadReceipts,
       },
@@ -536,10 +542,18 @@ export function createUserService(ctx: AppContext) {
     const row = await findByUsername(username);
     if (!row) throw new AppError("NOT_FOUND", "That person doesn't exist.");
     const status = row.prefs.profileVisibility === "followers" ? "pending" : "active";
-    await db
+    const fresh = await db
       .insert(follows)
       .values({ followerId: viewerId, followeeId: row.p.userId, status })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ s: follows.status });
+    if (fresh.length)
+      await notifierFor(ctx).notify({
+        userId: row.p.userId,
+        kind: status === "pending" ? "follow_request" : "follow",
+        actorId: viewerId,
+        dedupeKey: `${status === "pending" ? "freq" : "follow"}:${viewerId}`,
+      });
     const [now] = await db
       .select({ s: follows.status })
       .from(follows)

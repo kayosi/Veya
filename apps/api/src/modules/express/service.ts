@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import {
   type Audience,
   CAPTION_MAX,
+  extractMentions,
   type FeedPage,
   LINK_LIKE,
   MAX_POST_VOICE_SECONDS,
@@ -26,7 +27,9 @@ import { avatarUrl } from "../../lib/media-urls";
 import { pgArray } from "../../lib/sql";
 import { JobQueue, probeVideo, sniffVideoContainer, transcodeVideo } from "../../lib/video";
 import { fetchSavedMusicalAudio, fetchSavedStyle } from "../../lib/voice-engine";
+import { postingCommunity } from "../community/membership";
 import { syncTags } from "../discover/tags";
+import { notifierFor } from "../notifications/notifier";
 import { cardsFor } from "../talk/core";
 import {
   engagementColsSql,
@@ -49,8 +52,11 @@ export type PostRow = {
   parent_id: string | null;
   kind: PostKind;
   body: string | null;
-  audience: Audience | null;
+  audience: Audience | "community" | null;
   status: PostStatus;
+  community_id: string | null;
+  community_slug: string | null;
+  community_name: string | null;
   failure_reason: string | null;
   voice_key: string | null;
   voice_seconds: number | null;
@@ -84,6 +90,7 @@ const COLS = (
   sortExpr: SQL = sql`coalesce(x.published_at, x.created_at)`,
 ) => sql`
   x.id, x.author_id, x.parent_id, x.kind, x.body, x.audience, x.status, x.failure_reason,
+  p.community_id, pc.slug as community_slug, pc.name as community_name,
   x.voice_key, x.voice_seconds, x.voice_kind, x.video_key, x.thumb_key, x.video_seconds,
   x.video_width, x.video_height, x.image_key, x.published_at, x.edited_at, x.created_at,
   x.reply_policy, x.challenge, x.voice_style,
@@ -129,6 +136,8 @@ export interface VoiceMeta {
   challenge?: boolean;
   /** Let others reuse the musical settings (only meaningful for a musical voice post). */
   shareStyle?: boolean;
+  /** Post into this community (slug) instead of a personal audience. */
+  community?: string | undefined;
 }
 
 export function createExpressService(ctx: AppContext) {
@@ -154,7 +163,11 @@ export function createExpressService(ctx: AppContext) {
           : { username: "unknown", displayName: "Unknown", avatarUrl: avatarUrl("unknown", null) },
         mine,
         body: r.body,
-        audience: mine ? r.audience : null,
+        audience: mine && r.audience !== "community" ? r.audience : null,
+        community:
+          r.community_slug && r.community_name
+            ? { slug: r.community_slug, name: r.community_name }
+            : null,
         status: r.status,
         failure: mine ? r.failure_reason : null,
         voice:
@@ -235,7 +248,8 @@ export function createExpressService(ctx: AppContext) {
   async function feed(
     viewer: string | null,
     q: {
-      scope: "latest" | "following" | "user" | "mine" | "active" | "challenges";
+      scope: "latest" | "following" | "user" | "mine" | "active" | "challenges" | "community";
+      community?: string;
       kind?: "all" | "voice" | "musical" | "text" | "video";
       tag?: string;
       username?: string;
@@ -269,10 +283,15 @@ export function createExpressService(ctx: AppContext) {
         union all
         select rp.post_id, rp.created_at, rp.user_id from reposts rp join posts op on op.id = rp.post_id
           where ${follows("rp.user_id")} and not ${follows("op.author_id")}`;
+    } else if (q.scope === "community") {
+      if (!q.community) throw new AppError("VALIDATION_ERROR", "Say which community.");
+      items = sql`select x.id as post_id, x.published_at as at, null::uuid as reposter_id from posts x
+        join communities cc on cc.id = x.community_id
+        where x.parent_id is null and x.status = 'published' and cc.slug = ${q.community}`;
     } else if (q.scope === "mine") {
       if (!viewer) throw new AppError("UNAUTHENTICATED", "Please sign in.");
       items = sql`select x.id as post_id, coalesce(x.published_at, x.created_at) as at, null::uuid as reposter_id
-        from posts x where x.parent_id is null and x.author_id = ${viewer}`;
+        from posts x where x.parent_id is null and x.author_id = ${viewer} and x.community_id is null`;
     } else {
       if (!q.username) throw new AppError("VALIDATION_ERROR", "Say whose posts you want.");
       const t = await db.execute<{ user_id: string }>(
@@ -283,6 +302,7 @@ export function createExpressService(ctx: AppContext) {
       items = sql`
         select x.id as post_id, x.published_at as at, null::uuid as reposter_id from posts x
           where x.parent_id is null and x.status = 'published' and x.author_id = ${target}
+            and x.community_id is null
         union all
         select rp.post_id, rp.created_at, rp.user_id from reposts rp where rp.user_id = ${target}`;
     }
@@ -397,19 +417,27 @@ export function createExpressService(ctx: AppContext) {
       draft: boolean;
       replyPolicy?: ReplyPolicy;
       challenge?: boolean;
+      community?: string | undefined;
     },
   ): Promise<PostDto> {
     const body = cleanText(i.body, POST_TEXT_MAX);
+    const comm = i.community ? await postingCommunity(db, me, i.community) : null;
+    if (comm && i.draft)
+      throw new AppError("VALIDATION_ERROR", "Community discussions are shared right away.");
     assertChallenge(i.audience, i.challenge);
     const id = randomUUID();
+    const retry = await existingByClient(me, i.clientId);
     await db.execute(sql`
-      insert into posts (id, author_id, kind, body, audience, status, client_id, published_at, reply_policy, challenge)
-      values (${id}, ${me}, 'text', ${body}, ${i.audience}, ${i.draft ? "draft" : "published"}, ${i.clientId},
+      insert into posts (id, author_id, kind, body, audience, community_id, status, client_id, published_at, reply_policy, challenge)
+      values (${id}, ${me}, 'text', ${body}, ${comm ? "community" : i.audience}, ${comm?.id ?? null},
+              ${i.draft ? "draft" : "published"}, ${i.clientId},
               ${i.draft ? null : sql`now()`}, ${i.replyPolicy ?? "everyone"}, ${i.challenge ?? false})
       on conflict (author_id, client_id) where client_id is not null do nothing`);
     const ex = await existingByClient(me, i.clientId);
     await syncTags(db, ex?.id ?? id, body);
-    return dto(me, ex?.id ?? id);
+    const out = await dto(me, ex?.id ?? id);
+    if (!retry && !i.draft) await afterCreate(me, out);
+    return out;
   }
 
   async function own(me: string, id: string): Promise<PostRow & { client_id: string | null }> {
@@ -429,6 +457,11 @@ export function createExpressService(ctx: AppContext) {
     const p = await own(me, id);
     if (p.status === "processing")
       throw new AppError("CONFLICT", "That post is still being processed.");
+    if (patch.audience !== undefined && p.audience === "community")
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "A community discussion stays in its community. Delete it to share it elsewhere.",
+      );
     if (patch.replyPolicy !== undefined && p.parent_id)
       throw new AppError("VALIDATION_ERROR", "Only the original post can limit who replies.");
     if (patch.audience !== undefined && p.parent_id)
@@ -462,7 +495,9 @@ export function createExpressService(ctx: AppContext) {
     await db.execute(
       sql`update posts set status = 'published', published_at = now(), updated_at = now() where id = ${id} and status = 'draft'`,
     );
-    return dto(me, id);
+    const out = await dto(me, id);
+    await afterCreate(me, out);
+    return out;
   }
 
   async function setImage(me: string, id: string, input: Buffer): Promise<PostDto> {
@@ -488,7 +523,8 @@ export function createExpressService(ctx: AppContext) {
     me: string,
     x: {
       parent: string | null;
-      audience: Audience | null;
+      audience: Audience | "community" | null;
+      communityId?: string | null | undefined;
       caption: string | null;
       clientId: string;
       replyPolicy?: ReplyPolicy | undefined;
@@ -503,9 +539,9 @@ export function createExpressService(ctx: AppContext) {
     const key = newKey("posts", id, "mp3");
     await storage.put(key, audio.data);
     const ins = await db.execute<{ id: string }>(sql`
-      insert into posts (id, author_id, parent_id, kind, body, audience, status, voice_key, voice_seconds, voice_kind, client_id, published_at,
+      insert into posts (id, author_id, parent_id, kind, body, audience, community_id, status, voice_key, voice_seconds, voice_kind, client_id, published_at,
                          reply_policy, challenge, voice_style)
-      values (${id}, ${me}, ${x.parent}, 'voice', ${x.caption}, ${x.audience}, 'published', ${key}, ${audio.seconds}, ${audio.kind}, ${x.clientId}, now(),
+      values (${id}, ${me}, ${x.parent}, 'voice', ${x.caption}, ${x.audience}, ${x.communityId ?? null}, 'published', ${key}, ${audio.seconds}, ${audio.kind}, ${x.clientId}, now(),
               ${x.replyPolicy ?? "everyone"}, ${x.challenge ?? false}, ${x.style ? JSON.stringify(x.style) : null}::jsonb)
       on conflict (author_id, client_id) where client_id is not null do nothing
       returning id`);
@@ -515,13 +551,16 @@ export function createExpressService(ctx: AppContext) {
       return dto(me, ex?.id ?? id);
     }
     if (!x.parent) await syncTags(db, id, x.caption);
-    return dto(me, id);
+    const out = await dto(me, id);
+    await afterCreate(me, out);
+    return out;
   }
 
   async function voiceUpload(me: string, buf: Buffer, m: VoiceMeta): Promise<PostDto> {
     const dup = await existingByClient(me, m.clientId);
     if (dup) return dto(me, dup.id);
     const caption = cleanCaption(m.caption);
+    const comm = m.community ? await postingCommunity(db, me, m.community) : null;
     assertChallenge(m.audience, m.challenge);
     const a = await processVoiceIntro(buf, MAX_POST_VOICE_SECONDS, MAX_POST_AUDIO_BYTES);
     // An upload is only ever labelled natural: "musical" comes exclusively from the voice engine.
@@ -529,7 +568,8 @@ export function createExpressService(ctx: AppContext) {
       me,
       {
         parent: null,
-        audience: m.audience,
+        audience: comm ? "community" : m.audience,
+        communityId: comm?.id ?? null,
         caption,
         clientId: m.clientId,
         replyPolicy: m.replyPolicy,
@@ -542,6 +582,7 @@ export function createExpressService(ctx: AppContext) {
     const dup = await existingByClient(me, m.clientId);
     if (dup) return dto(me, dup.id);
     const caption = cleanCaption(m.caption);
+    const comm = m.community ? await postingCommunity(db, me, m.community) : null;
     assertChallenge(m.audience, m.challenge);
     const style = m.shareStyle ? await fetchSavedStyle(env, savedId) : null;
     const raw = await fetchSavedMusicalAudio(env, savedId);
@@ -550,7 +591,8 @@ export function createExpressService(ctx: AppContext) {
       me,
       {
         parent: null,
-        audience: m.audience,
+        audience: comm ? "community" : m.audience,
+        communityId: comm?.id ?? null,
         caption,
         clientId: m.clientId,
         replyPolicy: m.replyPolicy,
@@ -559,6 +601,80 @@ export function createExpressService(ctx: AppContext) {
       },
       { ...a, kind: "musical" },
     );
+  }
+
+  // ── Notifications raised by a new post or reply ─────────────────────────
+  const notifier = notifierFor(ctx);
+  /**
+   * Tells the right people, once: whoever was @mentioned (only if they can see the post), the author of the
+   * thread that was replied to, and members who asked to hear about new discussions in a community.
+   * Never throws: notification trouble must not undo a post.
+   */
+  async function afterCreate(me: string, post: PostDto): Promise<void> {
+    try {
+      const told = new Set<string>([me]);
+      for (const handle of extractMentions(post.body)) {
+        const u = await db.execute<{ user_id: string }>(
+          sql`select user_id from profiles where lower(handle) = ${handle}`,
+        );
+        const uid = u.rows[0]?.user_id;
+        if (!uid || told.has(uid)) continue;
+        // A mention must never be a way to learn about a post you can't see.
+        const seen = await visibleRows(uid, sql`x.id = ${post.id}`, sql`limit 1`);
+        if (seen.length === 0) continue;
+        if (
+          await notifier.notify({
+            userId: uid,
+            kind: "mention",
+            actorId: me,
+            postId: post.parentId ?? post.id,
+            communityId: await communityOf(post.parentId ?? post.id),
+            data: { replyId: post.parentId ? post.id : null },
+          })
+        )
+          told.add(uid);
+      }
+      if (post.parentId) {
+        const root = await db.execute<{ author_id: string; community_id: string | null }>(
+          sql`select author_id, community_id from posts where id = ${post.parentId}`,
+        );
+        const owner = root.rows[0]?.author_id;
+        if (owner && !told.has(owner))
+          await notifier.notify({
+            userId: owner,
+            kind: post.kind === "voice" ? "voice_reply" : "reply",
+            actorId: me,
+            postId: post.parentId,
+            communityId: root.rows[0]?.community_id ?? null,
+            dedupeKey: `${post.kind === "voice" ? "voice_reply" : "reply"}:${post.parentId}`,
+            data: { replyId: post.id },
+          });
+      } else if (post.community) {
+        const cid = await communityOf(post.id);
+        const subs = await db.execute<{ user_id: string }>(sql`
+          select user_id from community_members
+          where community_id = ${cid} and status = 'active' and notify_discussions and user_id <> ${me}
+          limit 200`);
+        for (const s of subs.rows)
+          if (!told.has(s.user_id))
+            await notifier.notify({
+              userId: s.user_id,
+              kind: "community_discussion",
+              actorId: me,
+              communityId: cid,
+              postId: post.id,
+              dedupeKey: `disc:${cid}`,
+            });
+      }
+    } catch (e) {
+      log.warn({ err: String(e) }, "post notifications failed");
+    }
+  }
+  async function communityOf(postId: string): Promise<string | null> {
+    const r = await db.execute<{ community_id: string | null }>(
+      sql`select community_id from posts where id = ${postId}`,
+    );
+    return r.rows[0]?.community_id ?? null;
   }
 
   // ── Replies ──────────────────────────────────────────────────────────────
@@ -601,7 +717,9 @@ export function createExpressService(ctx: AppContext) {
       values (${id}, ${me}, ${root}, 'text', ${body}, 'published', ${i.clientId}, now())
       on conflict (author_id, client_id) where client_id is not null do nothing`);
     const ex = await existingByClient(me, i.clientId);
-    return dto(me, ex?.id ?? id);
+    const out = await dto(me, ex?.id ?? id);
+    await afterCreate(me, out);
+    return out;
   }
   async function replyVoiceUpload(
     me: string,
@@ -656,6 +774,8 @@ export function createExpressService(ctx: AppContext) {
         await cleanup();
         return dto(me, dup.id);
       }
+      if (m.community)
+        throw new AppError("VALIDATION_ERROR", "Video isn't available in communities yet.");
       const caption = cleanCaption(m.caption);
       const head = Buffer.alloc(16);
       const fh = createReadStream(f.path, { start: 0, end: 15 });
@@ -766,6 +886,15 @@ export function createExpressService(ctx: AppContext) {
     await dropFiles(gone.rows[0]?.keys ?? []);
   }
 
+  /** Removes a post (and the replies under it) on a moderator's authority. The caller has checked the role. */
+  async function adminRemove(id: string): Promise<void> {
+    const gone = await db.execute<{ keys: (string | null)[] }>(sql`
+      with doomed as (delete from posts where id = ${id} or parent_id = ${id}
+        returning voice_key, video_key, thumb_key, image_key)
+      select array_agg(k) as keys from doomed, lateral unnest(array[voice_key, video_key, thumb_key, image_key]) k`);
+    await dropFiles(gone.rows[0]?.keys ?? []);
+  }
+
   // ── Media ────────────────────────────────────────────────────────────────
   async function media(viewer: string | null, id: string, which: Which) {
     const r = await row(viewer, id);
@@ -830,6 +959,7 @@ export function createExpressService(ctx: AppContext) {
     createVideo,
     recover,
     remove,
+    adminRemove,
     media,
     forReport,
     visibleRow: row,
