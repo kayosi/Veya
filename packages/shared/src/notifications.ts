@@ -21,6 +21,8 @@ export const NOTIFICATION_KINDS = [
   "community_removed",
   "community_discussion",
   "reminder",
+  "moderation",
+  "report_update",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

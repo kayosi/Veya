@@ -45,3 +45,8 @@ class NotFound(VoiceError):
 class Busy(VoiceError):
     code = "BUSY"
     http_status = 503
+
+
+class Unauthorized(VoiceError):
+    code = "UNAUTHENTICATED"
+    http_status = 401

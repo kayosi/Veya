@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { createReportSchema } from "@veya/shared";
+import { type createReportSchema, reportPriority } from "@veya/shared";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { AppContext } from "../../lib/context";
@@ -135,8 +135,8 @@ export function createReportService(
         }
       }
       await db.execute(sql`
-        insert into reports (id, reporter_id, target_type, target_user_id, message_id, conversation_id, post_id, reason, details, snapshot, evidence_key)
-        values (${id}, ${me}, ${input.target}, ${targetUser}, ${messageId}, ${conversationId}, ${postId}, ${input.reason},
+        insert into reports (id, reporter_id, target_type, target_user_id, message_id, conversation_id, post_id, reason, priority, details, snapshot, evidence_key)
+        values (${id}, ${me}, ${input.target}, ${targetUser}, ${messageId}, ${conversationId}, ${postId}, ${input.reason}, ${reportPriority(input.reason)},
                 ${input.details ?? null}, ${JSON.stringify(snapshot)}::jsonb, ${evidenceKey})`);
     }
     if (input.block && blockUsername) await users.block(me, blockUsername);

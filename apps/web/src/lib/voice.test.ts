@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computePeaks } from "./audio-peaks";
 import { formatClock, relativePosition } from "./compare";
 import { describeMicError, pickMimeType } from "./recorder";
-import { VoiceError, voiceApi } from "./voice-client";
+import { audioUrl, resetEngineToken, VoiceError, voiceApi } from "./voice-client";
 
 describe("recorder helpers", () => {
   it("prefers webm/opus, falls back to mp4 (Safari), else lets the browser choose", () => {
@@ -51,12 +51,54 @@ describe("computePeaks", () => {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
+/** Answers the token request itself, and everything else with `reply`. */
+const engineMock = (
+  reply: (url: string, init?: RequestInit) => Response,
+  token: string | null = null,
+) =>
+  vi.fn(async (url: string, init?: RequestInit) =>
+    url.endsWith("/v1/voice-studio/token")
+      ? json({ token, expiresAt: token ? new Date(Date.now() + 1_800_000).toISOString() : null })
+      : reply(url, init),
+  );
+
 describe("voiceApi", () => {
+  beforeEach(() => resetEngineToken());
+
+  it("sends the person's token to the engine, and puts it on audio URLs", async () => {
+    const f = engineMock(() => json({ items: [] }), "alice.123.abc");
+    vi.stubGlobal("fetch", f);
+    await voiceApi.listSaved();
+    const call = f.mock.calls.find(([u]) => u.endsWith("/v1/saved"));
+    expect(new Headers(call?.[1]?.headers).get("authorization")).toBe("Bearer alice.123.abc");
+    expect(audioUrl("/v1/saved/x/audio.mp3")).toContain("?token=alice.123.abc");
+    // One token request serves later calls.
+    await voiceApi.listSaved();
+    expect(f.mock.calls.filter(([u]) => u.endsWith("/voice-studio/token"))).toHaveLength(1);
+  });
+
+  it("sends nothing extra when the engine is in open development mode", async () => {
+    const f = engineMock(() => json({ items: [] }), null);
+    vi.stubGlobal("fetch", f);
+    await voiceApi.listSaved();
+    const call = f.mock.calls.find(([u]) => u.endsWith("/v1/saved"));
+    expect(new Headers(call?.[1]?.headers).has("authorization")).toBe(false);
+    expect(audioUrl("/v1/saved/x/audio.mp3")).not.toContain("token");
+  });
+
+  it("asks the person to sign in again when no token can be had", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ error: {} }, 401)));
+    await expect(voiceApi.listSaved()).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  });
+
   it("surfaces the engine's own error code and message", async () => {
     const body = {
       error: { code: "NO_SPEECH_DETECTED", message: "Try a quieter place.", requestId: "r" },
     };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(body, 422)));
+    vi.stubGlobal(
+      "fetch",
+      engineMock(() => json(body, 422)),
+    );
     const err = await voiceApi.upload(new Blob(["x"])).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(VoiceError);
     expect(err).toMatchObject({

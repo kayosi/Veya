@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { IdentityError, idApi, mediaSrc } from "@/lib/identity-client";
 import { countryName, languageName, OPEN_TO_LABELS } from "@/lib/reference-data";
+import { safetyApi } from "@/lib/safety-client";
 import { tracker } from "@/lib/tracker";
 import { Avatar } from "../Avatar";
 import { Button, ButtonLink } from "../Button";
@@ -30,6 +31,7 @@ export function ProfileView({ username }: { username: string }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [inviting, setInviting] = useState(false);
 
   const fetchProfile = useCallback(async () => {
@@ -55,6 +57,17 @@ export function ProfileView({ username }: { username: string }) {
       .then((r) => setCatalog(r.items))
       .catch(() => undefined);
   }, []);
+
+  const signedInNow = status === "signedIn";
+  useEffect(() => {
+    if (!signedInNow) return;
+    safetyApi
+      .mutes()
+      .then((r) =>
+        setMuted(r.items.some((m) => m.username.toLowerCase() === username.toLowerCase())),
+      )
+      .catch(() => undefined);
+  }, [signedInNow, username]);
 
   const visited = load.kind === "ok" && !load.profile.isSelf ? load.profile.username : null;
   useEffect(() => {
@@ -407,6 +420,24 @@ export function ProfileView({ username }: { username: string }) {
               Block {p.displayName}
             </Button>
           )}
+          {!confirmBlock && !rel?.blocked ? (
+            <Button
+              variant="ghost"
+              loading={busy}
+              onClick={() =>
+                act(
+                  async () => {
+                    if (muted) await safetyApi.unmute(username);
+                    else await safetyApi.mute(username);
+                    setMuted(!muted);
+                  },
+                  muted ? "Unmuted." : "Muted. You won't see their posts. They aren't told.",
+                )
+              }
+            >
+              {muted ? `Unmute ${p.displayName}` : `Mute ${p.displayName}`}
+            </Button>
+          ) : null}
         </section>
       ) : null}
     </div>

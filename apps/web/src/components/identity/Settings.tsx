@@ -72,6 +72,13 @@ function SettingsBody() {
       <Section title="Blocked people">
         <Blocked />
       </Section>
+      <Section title="Safety">
+        <p className={styles.lead}>
+          <Link href="/settings/standing" className={styles.inlineLink}>
+            Account standing, moderation decisions, appeals and muted people
+          </Link>
+        </p>
+      </Section>
       <DeleteAccount />
     </div>
   );

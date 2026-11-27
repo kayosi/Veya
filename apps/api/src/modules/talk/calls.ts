@@ -10,6 +10,7 @@ import {
 import { sql } from "drizzle-orm";
 import type { AppContext } from "../../lib/context";
 import { AppError } from "../../lib/errors";
+import { assertAllowed } from "../safety/restrictions";
 import { cardsFor } from "./core";
 import type { TalkService } from "./service";
 
@@ -169,6 +170,7 @@ export function createCallService(ctx: AppContext, talk: TalkService) {
   }
 
   async function start(me: string, conversationId: string): Promise<CallDto> {
+    await assertAllowed(db, me, "calls");
     const c = await talk.load(me, conversationId);
     if (c.conv.kind !== "direct" || !c.otherId)
       throw new AppError("VALIDATION_ERROR", "Live calls are one-to-one for now.");

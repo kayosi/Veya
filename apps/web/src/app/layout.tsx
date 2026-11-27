@@ -3,6 +3,7 @@ import "@fontsource-variable/manrope";
 import "@/styles/tokens.css";
 import "@/styles/theme.css";
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import {
@@ -50,13 +51,15 @@ const NAV: readonly NavItem[] = [
   { href: "/settings", label: "You", icon: <UserIcon /> },
 ];
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Reading the request headers makes every page render per request, which is what lets the CSP nonce reach scripts.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Applies a saved theme before first paint to avoid a flash. */}
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: constant string, no user input (see lib/theme.ts) */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
         <AuthProvider>

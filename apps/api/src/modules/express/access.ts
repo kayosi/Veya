@@ -46,8 +46,9 @@ export function visibleSql(viewer: string | null): SQL {
                     and cm.user_id = ${viewer} and cm.status = 'active')`
     : sql``;
   const signedIn = sql.raw(viewer ? "true" : "false");
+  // A post staff removed is gone for everyone, its author included (they see why under Account standing).
   return sql`(
-    ${own}
+    (${own} and p.status <> 'removed')
     or (
       p.status = 'published' and u.status = 'active' and pr.onboarding_completed_at is not null
       and not ${blockedWith("p.author_id")}

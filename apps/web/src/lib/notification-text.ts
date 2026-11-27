@@ -78,6 +78,16 @@ export function describe(n: NotificationDto): NotificationLine {
             : `New discussion in ${c?.name ?? "a community"}`,
         href: comm,
       };
+    case "moderation":
+      return {
+        text: "A moderation decision about your account. See the details",
+        href: "/settings/standing",
+      };
+    case "report_update":
+      return {
+        text: "We reviewed a report you sent. Thank you for helping keep VEYA safe",
+        href: "/notifications",
+      };
     case "reminder":
       return {
         text:

@@ -27,6 +27,10 @@ export const users = pgTable(
     status: text("status").notNull().default("active"),
     /** Set when the user asks to delete their account; the purge job hard-deletes after the grace period. */
     deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true }),
+    /** Staff only, granted from the command line (`pnpm staff:grant`), never through the API. */
+    staffRole: text("staff_role"),
+    /** Set with status 'suspended' for a time-limited suspension; null while suspended = until staff lift it. */
+    suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: deletedAt(),
@@ -35,6 +39,10 @@ export const users = pgTable(
     check(
       "users_status_check",
       sql`${t.status} in ('active', 'suspended', 'deactivated', 'pending_deletion')`,
+    ),
+    check(
+      "users_staff_role_check",
+      sql`${t.staffRole} is null or ${t.staffRole} in ('moderator', 'admin')`,
     ),
   ],
 );

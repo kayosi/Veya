@@ -109,7 +109,10 @@ export function createDiscoverService(ctx: AppContext, posts: ExpressService) {
       mode === "foryou" && viewer
         ? sql`and not exists(select 1 from follows f0 where f0.follower_id = ${viewer} and f0.followee_id = x.author_id and f0.status = 'active')`
         : sql``;
-    const notMe = viewer ? sql`and x.author_id <> ${viewer}` : sql``;
+    const notMe = viewer
+      ? sql`and x.author_id <> ${viewer}
+            and not exists(select 1 from user_mutes um where um.user_id = ${viewer} and um.muted_id = x.author_id)`
+      : sql``;
     const res = await db.execute<{
       id: string;
       author_id: string;

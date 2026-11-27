@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { API_URL } from "./api-client";
 
 export const VOICE_URL = (
   process.env.NEXT_PUBLIC_VOICE_ENGINE_URL ?? "http://localhost:4100"
@@ -75,6 +76,35 @@ export type SavedItem = z.infer<typeof savedItem>;
 
 const errorBody = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
+/**
+ * The engine has no accounts: the VEYA API hands a signed-in person a short-lived token that names them, and
+ * the engine keeps their recordings apart from everyone else's. `null` = the engine is in open development mode.
+ */
+let cached: { token: string | null; until: number } | null = null;
+async function engineToken(fetchImpl: typeof fetch = fetch): Promise<string | null> {
+  if (cached && cached.until - Date.now() > 120_000) return cached.token;
+  try {
+    const res = await fetchImpl(`${API_URL}/v1/voice-studio/token`, {
+      method: "POST",
+      credentials: "include",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error("token");
+    const body = (await res.json()) as { token: string | null; expiresAt: string | null };
+    cached = {
+      token: body.token,
+      until: body.expiresAt ? Date.parse(body.expiresAt) : Date.now() + 600_000,
+    };
+    return cached.token;
+  } catch {
+    cached = null;
+    throw new VoiceError("api", "Please sign in again to use the studio.", "UNAUTHENTICATED");
+  }
+}
+export const resetEngineToken = () => {
+  cached = null;
+};
+
 async function call<S extends z.ZodType>(
   path: string,
   schema: S | null,
@@ -84,8 +114,11 @@ async function call<S extends z.ZodType>(
 ): Promise<z.output<S> | undefined> {
   const timeout = AbortSignal.timeout(timeoutMs);
   let res: Response;
+  const token = path === "/health" || path === "/v1/modes" ? null : await engineToken(fetchImpl);
+  const headers = new Headers(init.headers);
+  if (token) headers.set("authorization", `Bearer ${token}`);
   try {
-    res = await fetchImpl(`${VOICE_URL}${path}`, { ...init, signal: timeout });
+    res = await fetchImpl(`${VOICE_URL}${path}`, { ...init, headers, signal: timeout });
   } catch {
     if (timeout.aborted) throw new VoiceError("timeout", "That took too long. Please try again.");
     throw new VoiceError("network", "We can't reach the voice engine right now.");
@@ -147,4 +180,6 @@ export const voiceApi = {
 };
 
 /** Absolute URL for an audio path returned by the engine. */
-export const audioUrl = (path: string) => `${VOICE_URL}${path}`;
+export const audioUrl = (path: string) =>
+  // <audio> can't send headers, so media URLs carry the same short-lived token in the query.
+  `${VOICE_URL}${path}${cached?.token ? `?token=${encodeURIComponent(cached.token)}` : ""}`;

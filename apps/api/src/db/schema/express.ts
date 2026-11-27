@@ -67,7 +67,10 @@ export const posts = pgTable(
   },
   (t) => [
     check("posts_kind_check", sql`${t.kind} in ('text', 'voice', 'video')`),
-    check("posts_status_check", sql`${t.status} in ('draft', 'processing', 'published', 'failed')`),
+    check(
+      "posts_status_check",
+      sql`${t.status} in ('draft', 'processing', 'published', 'failed', 'removed')`,
+    ),
     check(
       "posts_audience_check",
       sql`${t.audience} is null or ${t.audience} in ('public', 'followers', 'private', 'community')`,

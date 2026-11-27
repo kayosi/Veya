@@ -123,3 +123,93 @@ def test_errors_include_request_id_and_hide_internals(tmp_path, speech_wav, monk
     r = client.post(f"/v1/recordings/{rec['id']}/process", json={"mode": "melodic"})
     assert r.status_code == 500
     assert "secret" not in r.text and r.json()["error"]["requestId"]
+
+
+# ── ownership and authentication (Prompt 10) ────────────────────────────────
+import io  # noqa: E402
+import wave  # noqa: E402
+
+import numpy as np  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from veya_voice.auth import sign, verify  # noqa: E402
+from veya_voice.server import Settings, create_app  # noqa: E402
+
+SECRET = "s" * 40
+
+
+def _tone_wav(seconds: float = 2.0) -> bytes:
+    t = np.arange(int(16000 * seconds)) / 16000
+    x = (np.sin(2 * np.pi * 180 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 3 * t)) * 12000).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(x.tobytes())
+    return buf.getvalue()
+
+
+def _secured(tmp_path):
+    return TestClient(create_app(Settings({"VOICE_ENGINE_DATA_DIR": str(tmp_path), "VOICE_ENGINE_AUTH_SECRET": SECRET})))
+
+
+def _h(owner: str, **kw):
+    return {"authorization": f"Bearer {sign(owner, SECRET, **kw)}"}
+
+
+def test_token_roundtrip_and_rejections():
+    t = sign("user-1", SECRET)
+    assert verify(t, SECRET) == "user-1"
+    assert verify(t, "x" * 40) is None  # wrong secret
+    assert verify(t[:-1] + ("0" if t[-1] != "0" else "1"), SECRET) is None  # tampered signature
+    assert verify(sign("user-1", SECRET, ttl_s=-1), SECRET) is None  # expired
+    assert verify("user-1.99999999999.deadbeef", SECRET) is None
+    assert verify(None, SECRET) is None and verify("", SECRET) is None and verify("a.b", SECRET) is None
+    # The owner can't be swapped inside a valid token.
+    owner, exp, sig = t.split(".")
+    assert verify(f"other.{exp}.{sig}", SECRET) is None
+
+
+def test_requires_a_token_and_scopes_everything_to_its_owner(tmp_path):
+    c = _secured(tmp_path)
+    assert c.get("/health").status_code == 200
+    assert c.get("/v1/saved").status_code == 401
+    assert c.post("/v1/recordings", files={"file": ("a.wav", _tone_wav(), "audio/wav")}).status_code == 401
+    up = c.post("/v1/recordings", files={"file": ("a.wav", _tone_wav(), "audio/wav")}, headers=_h("alice"))
+    assert up.status_code == 201, up.text
+    rid = up.json()["id"]
+    res = c.post(f"/v1/recordings/{rid}/process", json={"mode": "melodic", "params": {}}, headers=_h("alice"))
+    assert res.status_code == 200, res.text
+    resid = res.json()["resultId"]
+    saved = c.post(f"/v1/recordings/{rid}/results/{resid}/save", headers=_h("alice")).json()["savedId"]
+    # Alice sees it; Bob sees nothing and can touch nothing. His answers look like "doesn't exist".
+    assert [i["id"] for i in c.get("/v1/saved", headers=_h("alice")).json()["items"]] == [saved]
+    assert c.get("/v1/saved", headers=_h("bob")).json()["items"] == []
+    for method, path in [
+        ("get", f"/v1/saved/{saved}/audio.mp3"),
+        ("get", f"/v1/recordings/{rid}/audio.mp3"),
+        ("get", f"/v1/recordings/{rid}/results/{resid}/audio.mp3"),
+        ("delete", f"/v1/saved/{saved}"),
+        ("delete", f"/v1/recordings/{rid}"),
+        ("post", f"/v1/recordings/{rid}/results/{resid}/save"),
+        ("post", f"/v1/recordings/{rid}/results/{resid}/reject"),
+    ]:
+        assert getattr(c, method)(path, headers=_h("bob")).status_code == 404, f"{method} {path}"
+    assert c.post(f"/v1/recordings/{rid}/process", json={"mode": "melodic", "params": {}}, headers=_h("bob")).status_code == 404
+    # <audio> can't send headers: a short-lived token in the query works for GET media only.
+    tok = sign("alice", SECRET)
+    assert c.get(f"/v1/saved/{saved}/audio.mp3?token={tok}").status_code == 200
+    assert c.delete(f"/v1/saved/{saved}?token={tok}").status_code == 401
+    assert c.get(f"/v1/saved/{saved}/audio.mp3?token={sign('bob', SECRET)}").status_code == 404
+    # Alice's data is intact.
+    assert c.get(f"/v1/saved/{saved}/audio.mp3", headers=_h("alice")).status_code == 200
+
+
+def test_refuses_to_start_in_required_mode_without_a_real_secret(tmp_path):
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        create_app(Settings({"VOICE_ENGINE_DATA_DIR": str(tmp_path), "VOICE_ENGINE_REQUIRE_AUTH": "true"}))
+    with pytest.raises(RuntimeError):
+        create_app(Settings({"VOICE_ENGINE_DATA_DIR": str(tmp_path), "VOICE_ENGINE_REQUIRE_AUTH": "true", "VOICE_ENGINE_AUTH_SECRET": "short"}))

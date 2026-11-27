@@ -14,6 +14,9 @@ const LABEL: Record<ReportReason, string> = {
   sexual_content: "Sexual content",
   violence_or_threats: "Violence or threats",
   impersonation: "Pretending to be someone else",
+  voice_impersonation: "Imitating someone's voice or using a fake voice",
+  non_consensual_recording: "Recorded or shared my voice without my consent",
+  self_harm: "Talk of suicide or self-harm",
   underage: "Seems to be under 13",
   other: "Something else",
 };

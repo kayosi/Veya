@@ -352,7 +352,7 @@ export function createUserService(ctx: AppContext) {
   }
   /** Imports a result the person kept in the musical voice studio. Marked "musical" so listeners know. */
   async function importVoiceIntro(userId: string, savedId: string): Promise<void> {
-    await setVoiceIntro(userId, await fetchSavedMusicalAudio(env, savedId), "musical");
+    await setVoiceIntro(userId, await fetchSavedMusicalAudio(env, userId, savedId), "musical");
   }
 
   // ── Public views ───────────────────────────────────────────────────────

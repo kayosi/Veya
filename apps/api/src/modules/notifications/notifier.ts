@@ -22,6 +22,9 @@ const PREF: Record<NotificationKind, string> = {
   community_removed: "notify_community",
   community_discussion: "notify_community",
   reminder: "notify_reminders",
+  // Safety notices are sent whatever the preferences say (the call passes `force`).
+  moderation: "notify_community",
+  report_update: "notify_community",
 };
 
 export interface NotifyInput {
@@ -65,6 +68,11 @@ export function createNotifier(ctx: AppContext) {
             n.actorId
               ? sql`and not exists(select 1 from blocks b where (b.blocker_id = ${n.userId} and b.blocked_id = ${n.actorId})
                                     or (b.blocker_id = ${n.actorId} and b.blocked_id = ${n.userId}))`
+              : sql``
+          }
+          ${
+            n.actorId && !n.force
+              ? sql`and not exists(select 1 from user_mutes um where um.user_id = ${n.userId} and um.muted_id = ${n.actorId})`
               : sql``
           }`);
       const row = ok.rows[0];

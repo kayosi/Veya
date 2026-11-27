@@ -67,12 +67,18 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | 39 | **Retention measures are unvalidated.** | We may optimise the wrong signal. | Aggregate definitions in place; validate with real users before acting; no manipulative loops by policy. |
 | 40 | **Notification fan-out is synchronous and in-process** (discussions capped at 200 subscribers). | Large communities could slow posting. | Caps; move to the job queue before raising limits. |
 | 41 | **Realtime events are per instance (in-memory hub).** | Bell updates only reach people connected to the same instance. | Focus refresh covers it; needs pub/sub when scaling out. |
+| 42 | **Voice engine open dev mode** (no secret = no auth). | Every recording readable by anything that reaches the port. | Fixed for configured deployments (ADR 0018); production validation + `VOICE_ENGINE_REQUIRE_AUTH`; never expose the port. |
+| 43 | **No proactive moderation or child-safety procedure.** | Illegal/abusive content survives until reported; legal exposure. | Documented in trust-and-safety.md; blocker B2. |
+| 44 | **Full-text search slows with words present in most posts** (~1.1 s at 200k posts). | Search latency/DB load at scale. | Rate-limited; fix options in performance.md; before 10k users. |
+| 45 | **Moderation is staffed by humans nobody has hired yet.** | Urgent reports (threats, self-harm, underage) wait. | Staff console + priority queue exist; needs a rota and SLA. |
+| 46 | **No user data export.** | Access/portability obligations unmet. | Blocker B9. |
+| 47 | **Engine has no per-user storage quota.** | Disk-fill abuse. | Open. |
 
 ## Known limitations of this foundation
 
 - Authentication exists (ADR 0011) but see docs/identity.md for its limitations.
 - No Dockerfile, CI pipeline, or deployed environment.
 - Single-instance assumptions (rate limiting). No metrics/tracing yet (logs only).
-- CSP is set by helmet on the API; the **web app has no Content-Security-Policy yet** (needs nonce handling for the theme script).
-- Web test coverage is unit-level; there are no browser end-to-end tests yet.
+- CSP: helmet on the API; the web app sets a nonce CSP in `proxy.ts` (verified in Chromium for the pages in `e2e-safety.cjs`; other browsers/pages unverified).
+- Web tests are unit-level; browser e2e scripts live in `scripts/e2e-*.cjs` and run by hand against a live stack (not in CI; no CI exists).
 - Fonts cover Latin/Cyrillic/Greek only.

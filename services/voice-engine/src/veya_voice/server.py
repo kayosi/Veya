@@ -20,7 +20,8 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .audio_io import MAX_UPLOAD_BYTES, decode, encode
-from .errors import AudioTooLong, Busy, NotFound, VoiceError
+from .auth import LOCAL_OWNER, verify
+from .errors import AudioTooLong, Busy, NotFound, Unauthorized, VoiceError
 from .pipeline import Prepared, prepare, process
 from .store import Store, check_id
 from .transforms import all_transforms, get_transform
@@ -39,6 +40,8 @@ class Settings:
         self.concurrency = max(1, int(e.get("VOICE_ENGINE_CONCURRENCY", "2")))
         self.max_waiting = max(1, int(e.get("VOICE_ENGINE_MAX_QUEUE", "4")))
         self.job_timeout_s = float(e.get("VOICE_ENGINE_JOB_TIMEOUT_S", "60"))
+        self.auth_secret = e.get("VOICE_ENGINE_AUTH_SECRET", "")
+        self.require_auth = e.get("VOICE_ENGINE_REQUIRE_AUTH", "false").lower() in ("1", "true", "yes")
         self.origins = [o.strip() for o in e.get("WEB_ORIGIN", "http://localhost:3000").split(",") if o.strip()]
 
 
@@ -49,6 +52,10 @@ class ProcessRequest(BaseModel):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or Settings()
+    if cfg.require_auth and len(cfg.auth_secret) < 32:
+        raise RuntimeError("VOICE_ENGINE_REQUIRE_AUTH is on but VOICE_ENGINE_AUTH_SECRET is missing or shorter than 32 characters.")
+    if not cfg.auth_secret:
+        log.warning("VOICE_ENGINE_AUTH_SECRET is not set: single-user development mode, every recording belongs to 'local'. Never expose this to the internet.")
     store = Store(cfg.data_dir, cfg.ttl_minutes)
     prepared: OrderedDict[str, Prepared] = OrderedDict()  # small LRU of analysed recordings
     sem = asyncio.Semaphore(cfg.concurrency)
@@ -75,7 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="VEYA Musical Voice Engine", version=__version__, lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware, allow_origins=cfg.origins, allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["content-type"], expose_headers=["x-request-id", "content-range", "accept-ranges"],
+        allow_headers=["content-type", "authorization"], expose_headers=["x-request-id", "content-range", "accept-ranges"],
     )
 
     @app.middleware("http")
@@ -107,14 +114,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.exception("unhandled error rid=%s", getattr(request.state, "rid", ""))
         return error(request, 500, "INTERNAL_ERROR", "Something went wrong while processing your voice.")
 
+    def owner_of(request: Request) -> str:
+        """Whose recordings this request may touch. 401 without a valid token when auth is on."""
+        if not cfg.auth_secret:
+            return LOCAL_OWNER
+        header = request.headers.get("authorization", "")
+        token = header[7:] if header.lower().startswith("bearer ") else None
+        # <audio> elements cannot send headers, so GET media may carry the short-lived token in the query.
+        if token is None and request.method == "GET":
+            token = request.query_params.get("token")
+        owner = verify(token, cfg.auth_secret)
+        if owner is None:
+            raise Unauthorized("Please sign in again to use the studio.")
+        return owner
+
     def urls(prefix: str) -> dict[str, str]:
         return {"mp3": f"{prefix}/audio.mp3", "m4a": f"{prefix}/audio.m4a"}
 
-    def get_prepared(rec_id: str) -> Prepared:
+    def get_prepared(rec_id: str, owner: str) -> Prepared:
+        store.rec_dir(rec_id, owner)  # ownership first: the cache must never serve someone else's recording
         if rec_id in prepared:
             prepared.move_to_end(rec_id)
             return prepared[rec_id]
-        prep = prepare(store.load_audio(rec_id))
+        prep = prepare(store.load_audio(rec_id, owner))
         prepared[rec_id] = prep
         while len(prepared) > 8:
             prepared.popitem(last=False)
@@ -139,7 +161,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "service": "veya-voice-engine", "version": __version__}
 
     @app.get("/v1/stats")
-    async def get_stats():
+    async def get_stats(request: Request):
+        owner_of(request)
         return stats
 
     @app.get("/v1/modes")
@@ -148,17 +171,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/v1/recordings", status_code=201)
     async def upload(request: Request, file: UploadFile = File(...)):
+        owner = owner_of(request)
         data = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
             raise AudioTooLong("The recording file is too large.")
         audio = await run_job(decode, data)
         prep = await run_job(prepare, audio)
         a = prep.analysis
-        rec_id = store.create_recording(audio, {"seconds": audio.seconds})
+        rec_id = store.create_recording(audio, {"seconds": audio.seconds}, owner)
         prepared[rec_id] = prep
         files = {fmt: encode(audio, fmt) for fmt in ("mp3", "m4a")}
         for fmt, blob in files.items():
-            (store.rec_dir(rec_id) / f"original.{fmt}").write_bytes(blob)
+            (store.rec_dir(rec_id, owner) / f"original.{fmt}").write_bytes(blob)
         stats["uploads"] += 1
         return {
             "id": rec_id,
@@ -172,16 +196,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @app.get("/v1/recordings/{rec_id}/audio.{fmt}")
-    async def original_audio(rec_id: str, fmt: str):
+    async def original_audio(request: Request, rec_id: str, fmt: str):
+        owner = owner_of(request)
         if fmt not in MEDIA:
             raise NotFound("Not found.")
-        return FileResponse(store.rec_dir(rec_id) / f"original.{fmt}", media_type=MEDIA[fmt])
+        return FileResponse(store.rec_dir(rec_id, owner) / f"original.{fmt}", media_type=MEDIA[fmt])
 
     @app.post("/v1/recordings/{rec_id}/process")
-    async def process_recording(rec_id: str, body: ProcessRequest):
+    async def process_recording(request: Request, rec_id: str, body: ProcessRequest):
+        owner = owner_of(request)
         check_id(rec_id)
         tf = get_transform(body.mode)  # validates the mode early
-        prep = await run_job(get_prepared, rec_id)
+        prep = await run_job(get_prepared, rec_id, owner)
         try:
             result = await run_job(process, prep, tf.id, body.params)
         except VoiceError:
@@ -192,7 +218,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         files = {f"audio.{fmt}": encode(result.audio, fmt) for fmt in ("mp3", "m4a")}
         res_id = store.create_result(
             rec_id, files, {"mode": result.mode, "params": result.params, "metrics": result.metrics,
-                            "seconds": round(result.audio.seconds, 2)},
+                            "seconds": round(result.audio.seconds, 2)}, owner,
         )
         stats["processed"] += 1
         if result.metrics.get("guard", {}).get("softened"):
@@ -207,46 +233,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @app.get("/v1/recordings/{rec_id}/results/{res_id}/audio.{fmt}")
-    async def result_audio(rec_id: str, res_id: str, fmt: str):
+    async def result_audio(request: Request, rec_id: str, res_id: str, fmt: str):
+        owner = owner_of(request)
         if fmt not in MEDIA:
             raise NotFound("Not found.")
-        return FileResponse(store.result_dir(rec_id, res_id) / f"audio.{fmt}", media_type=MEDIA[fmt])
+        return FileResponse(store.result_dir(rec_id, res_id, owner) / f"audio.{fmt}", media_type=MEDIA[fmt])
 
     @app.post("/v1/recordings/{rec_id}/results/{res_id}/reject", status_code=204)
-    async def reject(rec_id: str, res_id: str):
-        store.delete_result(rec_id, res_id)
+    async def reject(request: Request, rec_id: str, res_id: str):
+        store.delete_result(rec_id, res_id, owner_of(request))
         stats["rejected"] += 1
 
     @app.post("/v1/recordings/{rec_id}/results/{res_id}/save", status_code=201)
-    async def save(rec_id: str, res_id: str):
-        saved_id = store.save_result(rec_id, res_id)
+    async def save(request: Request, rec_id: str, res_id: str):
+        saved_id = store.save_result(rec_id, res_id, owner_of(request))
         stats["saved"] += 1
         return {"savedId": saved_id, "audio": urls(f"/v1/saved/{saved_id}")}
 
     @app.delete("/v1/recordings/{rec_id}", status_code=204)
-    async def delete_recording(rec_id: str):
-        store.delete_recording(rec_id)
+    async def delete_recording(request: Request, rec_id: str):
+        store.delete_recording(rec_id, owner_of(request))
         prepared.pop(rec_id, None)
 
     @app.get("/v1/saved")
-    async def list_saved():
+    async def list_saved(request: Request):
+        owner = owner_of(request)
         return {
             "items": [
                 {"id": sid, "mode": m["mode"], "params": m["params"], "seconds": m.get("seconds"),
                  "savedAt": m.get("saved_at"), "audio": urls(f"/v1/saved/{sid}")}
-                for sid, m in store.list_saved()
+                for sid, m in store.list_saved(owner)
             ]
         }
 
     @app.get("/v1/saved/{saved_id}/audio.{fmt}")
-    async def saved_audio(saved_id: str, fmt: str):
+    async def saved_audio(request: Request, saved_id: str, fmt: str):
+        owner = owner_of(request)
         if fmt not in MEDIA:
             raise NotFound("Not found.")
-        return FileResponse(store.saved_dir(saved_id) / f"audio.{fmt}", media_type=MEDIA[fmt])
+        return FileResponse(store.saved_dir(saved_id, owner) / f"audio.{fmt}", media_type=MEDIA[fmt])
 
     @app.delete("/v1/saved/{saved_id}", status_code=204)
-    async def delete_saved(saved_id: str):
-        store.delete_saved(saved_id)
+    async def delete_saved(request: Request, saved_id: str):
+        store.delete_saved(saved_id, owner_of(request))
 
     return app
 

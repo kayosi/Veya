@@ -30,6 +30,7 @@ import { fetchSavedMusicalAudio, fetchSavedStyle } from "../../lib/voice-engine"
 import { postingCommunity } from "../community/membership";
 import { syncTags } from "../discover/tags";
 import { notifierFor } from "../notifications/notifier";
+import { assertAllowed } from "../safety/restrictions";
 import { cardsFor } from "../talk/core";
 import {
   engagementColsSql,
@@ -306,6 +307,11 @@ export function createExpressService(ctx: AppContext) {
         union all
         select rp.post_id, rp.created_at, rp.user_id from reposts rp where rp.user_id = ${target}`;
     }
+    if (
+      viewer &&
+      (["latest", "challenges", "active", "following", "community"] as string[]).includes(q.scope)
+    )
+      outer = sql`${outer} and not exists(select 1 from user_mutes um where um.user_id = ${viewer} and um.muted_id in (x.author_id, it.reposter_id))`;
     if (q.kind === "voice") outer = sql`${outer} and x.kind = 'voice' and x.voice_kind = 'natural'`;
     else if (q.kind === "musical")
       outer = sql`${outer} and x.kind = 'voice' and x.voice_kind = 'musical'`;
@@ -358,7 +364,11 @@ export function createExpressService(ctx: AppContext) {
       : sql``;
     const rows = await visibleRows(
       viewer,
-      sql`x.parent_id = ${root} ${after}`,
+      sql`x.parent_id = ${root} ${after} ${
+        viewer
+          ? sql`and not exists(select 1 from user_mutes um where um.user_id = ${viewer} and um.muted_id = x.author_id)`
+          : sql``
+      }`,
       sql`order by x.published_at asc, x.id asc limit ${q.limit + 1}`,
     );
     const page = rows.slice(0, q.limit);
@@ -420,6 +430,7 @@ export function createExpressService(ctx: AppContext) {
       community?: string | undefined;
     },
   ): Promise<PostDto> {
+    await assertAllowed(db, me, "posting");
     const body = cleanText(i.body, POST_TEXT_MAX);
     const comm = i.community ? await postingCommunity(db, me, i.community) : null;
     if (comm && i.draft)
@@ -489,6 +500,7 @@ export function createExpressService(ctx: AppContext) {
   }
 
   async function publish(me: string, id: string): Promise<PostDto> {
+    await assertAllowed(db, me, "posting");
     const p = await own(me, id);
     if (p.status === "published") return dto(me, id);
     if (p.status !== "draft") throw new AppError("CONFLICT", "Only drafts can be published.");
@@ -557,6 +569,7 @@ export function createExpressService(ctx: AppContext) {
   }
 
   async function voiceUpload(me: string, buf: Buffer, m: VoiceMeta): Promise<PostDto> {
+    await assertAllowed(db, me, "posting");
     const dup = await existingByClient(me, m.clientId);
     if (dup) return dto(me, dup.id);
     const caption = cleanCaption(m.caption);
@@ -579,13 +592,14 @@ export function createExpressService(ctx: AppContext) {
     );
   }
   async function voiceImport(me: string, savedId: string, m: VoiceMeta): Promise<PostDto> {
+    await assertAllowed(db, me, "posting");
     const dup = await existingByClient(me, m.clientId);
     if (dup) return dto(me, dup.id);
     const caption = cleanCaption(m.caption);
     const comm = m.community ? await postingCommunity(db, me, m.community) : null;
     assertChallenge(m.audience, m.challenge);
-    const style = m.shareStyle ? await fetchSavedStyle(env, savedId) : null;
-    const raw = await fetchSavedMusicalAudio(env, savedId);
+    const style = m.shareStyle ? await fetchSavedStyle(env, me, savedId) : null;
+    const raw = await fetchSavedMusicalAudio(env, me, savedId);
     const a = await processVoiceIntro(raw, MAX_POST_VOICE_SECONDS, MAX_POST_AUDIO_BYTES);
     return insertVoice(
       me,
@@ -704,6 +718,7 @@ export function createExpressService(ctx: AppContext) {
     postId: string,
     i: { body: string; clientId: string },
   ): Promise<PostDto> {
+    await assertAllowed(db, me, "posting");
     const root = await replyTarget(me, postId);
     const body = cleanText(i.body, REPLY_TEXT_MAX);
     if (LINK_LIKE.test(body))
@@ -727,6 +742,7 @@ export function createExpressService(ctx: AppContext) {
     buf: Buffer,
     clientId: string,
   ): Promise<PostDto> {
+    await assertAllowed(db, me, "posting");
     const root = await replyTarget(me, postId);
     const dup = await existingByClient(me, clientId);
     if (dup) return dto(me, dup.id);
@@ -744,11 +760,12 @@ export function createExpressService(ctx: AppContext) {
     savedId: string,
     clientId: string,
   ): Promise<PostDto> {
+    await assertAllowed(db, me, "posting");
     const root = await replyTarget(me, postId);
     const dup = await existingByClient(me, clientId);
     if (dup) return dto(me, dup.id);
     await guardReply(me, root, null);
-    const raw = await fetchSavedMusicalAudio(env, savedId);
+    const raw = await fetchSavedMusicalAudio(env, me, savedId);
     const a = await processVoiceIntro(raw, MAX_REPLY_VOICE_SECONDS, MAX_POST_AUDIO_BYTES);
     return insertVoice(
       me,
@@ -767,6 +784,7 @@ export function createExpressService(ctx: AppContext) {
     f: { dir: string; path: string },
     m: VoiceMeta,
   ): Promise<PostDto> {
+    await assertAllowed(db, me, "posting");
     const cleanup = () => rm(f.dir, { recursive: true, force: true });
     try {
       const dup = await existingByClient(me, m.clientId);

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { loadEnv } from "../config/env";
 import { createDatabase } from "../db/client";
 import { createLogger } from "../lib/logger";
@@ -5,6 +6,7 @@ import { createStorage, type ObjectStorage } from "../lib/storage";
 import { purgeAccounts } from "../modules/auth/purge";
 import { maintainExpress } from "../modules/express/maintenance";
 import { maintainInvitations } from "../modules/meet/pair";
+import { createSafetyService } from "../modules/safety/service";
 import { maintainTalk } from "../modules/talk/maintenance";
 
 // `pnpm --filter @veya/api purge` — schedule daily (cron / platform scheduler).
@@ -29,6 +31,14 @@ function run(storage: ObjectStorage) {
       `Talk: ${t.conversationsRemoved} unreachable conversation(s) removed, ${t.evidenceDeleted} evidence file(s) and ${t.reportsDeleted} old report(s) deleted.`,
     );
     const x = await maintainExpress({ db, storage });
-    console.log(`Express: ${x.stuckRemoved} failed or stuck upload(s) removed.`);
+    console.log(
+      `Express: ${x.stuckRemoved} failed or stuck upload(s) and ${x.removedPurged} removed post(s) past the appeal period deleted.`,
+    );
+    const ended = await createSafetyService({ db, env, storage, log } as never).expireSuspensions();
+    console.log(`Safety: ${ended} time-limited suspension(s) ended.`);
+    const old = await db.execute(
+      sql`delete from moderation_actions where created_at < now() - interval '2 years'`,
+    );
+    console.log(`Safety: ${old.rowCount ?? 0} moderation record(s) older than two years deleted.`);
   });
 }

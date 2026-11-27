@@ -272,6 +272,14 @@ function LoginInner() {
         {error ? (
           <div className={styles.formError} role="alert">
             {error}
+            {error.includes("suspended") ? (
+              <>
+                {" "}
+                <Link href="/appeal" className={styles.inlineLink}>
+                  Appeal this decision
+                </Link>
+              </>
+            ) : null}
           </div>
         ) : null}
         <TextField

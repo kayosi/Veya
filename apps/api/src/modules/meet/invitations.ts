@@ -16,6 +16,7 @@ import { sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { AppError } from "../../lib/errors";
 import type { Notifier } from "../notifications/notifier";
+import { assertAllowed } from "../safety/restrictions";
 import { ensureDirectConversation } from "../talk/direct";
 import type { UserService } from "../users/service";
 import { type ContactPolicy, contactAllowed, resolveAccess } from "../users/visibility";
@@ -87,6 +88,7 @@ export function createInvitationService(
       contextPostId?: string | undefined;
     },
   ): Promise<InvitationDto> {
+    await assertAllowed(db, senderId, "invitations");
     const target = await users.findByUsername(input.username);
     // Anything that must look nonexistent (blocked, hidden, unfinished, deleted) answers exactly like a typo.
     const notFound = new AppError("NOT_FOUND", "That person doesn't exist.");

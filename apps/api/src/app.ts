@@ -26,9 +26,11 @@ import { notifierFor } from "./modules/notifications/notifier";
 import { type PushService, pushFor } from "./modules/notifications/push";
 import { sendReminders } from "./modules/notifications/reminders";
 import { notificationRoutes } from "./modules/notifications/routes";
+import { safetyRoutes } from "./modules/safety/routes";
 import { Hub } from "./modules/talk/hub";
 import { talkRoutes } from "./modules/talk/routes";
 import { userRoutes } from "./modules/users/routes";
+import { voiceStudioRoutes } from "./modules/voice-studio/routes";
 
 export interface AppDeps {
   env: Env;
@@ -156,6 +158,8 @@ export async function buildApp({
   await app.register(discoverRoutes, ctx);
   await app.register(communityRoutes, ctx);
   await app.register(notificationRoutes, ctx);
+  await app.register(safetyRoutes, ctx);
+  await app.register(voiceStudioRoutes, ctx);
 
   return app;
 }

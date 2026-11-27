@@ -74,6 +74,9 @@ export const REPORT_REASONS = [
   "sexual_content",
   "violence_or_threats",
   "impersonation",
+  "voice_impersonation",
+  "non_consensual_recording",
+  "self_harm",
   "underage",
   "other",
 ] as const;

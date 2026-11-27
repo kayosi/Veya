@@ -46,72 +46,84 @@ class Store:
         (root / "saved").mkdir(parents=True, exist_ok=True)
 
     # ── recordings ──
-    def rec_dir(self, rec_id: str) -> Path:
+    @staticmethod
+    def _owned(d: Path, owner: str) -> bool:
+        """Anything without an owner on record belongs to "local" (made before ownership existed)."""
+        try:
+            return json.loads((d / "meta.json").read_text()).get("owner", "local") == owner
+        except (OSError, ValueError):
+            return False
+
+    def rec_dir(self, rec_id: str, owner: str = "local") -> Path:
         d = self.root / "recordings" / check_id(rec_id)
-        if not d.is_dir():
+        # Someone else's recording answers exactly like one that does not exist.
+        if not d.is_dir() or not self._owned(d, owner):
             raise NotFound("That recording is no longer available.")
         return d
 
-    def create_recording(self, audio: Audio, meta: dict[str, Any]) -> str:
+    def create_recording(self, audio: Audio, meta: dict[str, Any], owner: str = "local") -> str:
         rec_id = new_id()
         d = self.root / "recordings" / rec_id
         (d / "results").mkdir(parents=True)
         np.save(d / "audio.npy", audio.samples.astype(np.float32))
-        (d / "meta.json").write_text(json.dumps({**meta, "created": time.time()}))
+        (d / "meta.json").write_text(json.dumps({**meta, "owner": owner, "created": time.time()}))
         return rec_id
 
-    def load_audio(self, rec_id: str) -> Audio:
-        d = self.rec_dir(rec_id)
+    def load_audio(self, rec_id: str, owner: str = "local") -> Audio:
+        d = self.rec_dir(rec_id, owner)
         return Audio(np.load(d / "audio.npy"), SAMPLE_RATE)
 
-    def delete_recording(self, rec_id: str) -> None:
-        shutil.rmtree(self.rec_dir(rec_id), ignore_errors=True)
+    def delete_recording(self, rec_id: str, owner: str = "local") -> None:
+        shutil.rmtree(self.rec_dir(rec_id, owner), ignore_errors=True)
 
     # ── results ──
-    def result_dir(self, rec_id: str, res_id: str) -> Path:
-        d = self.rec_dir(rec_id) / "results" / check_id(res_id)
+    def result_dir(self, rec_id: str, res_id: str, owner: str = "local") -> Path:
+        d = self.rec_dir(rec_id, owner) / "results" / check_id(res_id)
         if not d.is_dir():
             raise NotFound("That result is no longer available.")
         return d
 
-    def create_result(self, rec_id: str, files: dict[str, bytes], meta: dict[str, Any]) -> str:
+    def create_result(self, rec_id: str, files: dict[str, bytes], meta: dict[str, Any], owner: str = "local") -> str:
         res_id = new_id()
-        d = self.rec_dir(rec_id) / "results" / res_id
+        d = self.rec_dir(rec_id, owner) / "results" / res_id
         d.mkdir(parents=True)
         for name, data in files.items():
             (d / name).write_bytes(data)
         (d / "meta.json").write_text(json.dumps({**meta, "created": time.time()}))
         return res_id
 
-    def delete_result(self, rec_id: str, res_id: str) -> None:
-        shutil.rmtree(self.result_dir(rec_id, res_id), ignore_errors=True)
+    def delete_result(self, rec_id: str, res_id: str, owner: str = "local") -> None:
+        shutil.rmtree(self.result_dir(rec_id, res_id, owner), ignore_errors=True)
 
     # ── saved ──
-    def save_result(self, rec_id: str, res_id: str) -> str:
-        src = self.result_dir(rec_id, res_id)
+    def save_result(self, rec_id: str, res_id: str, owner: str = "local") -> str:
+        src = self.result_dir(rec_id, res_id, owner)
         saved_id = new_id()
         dst = self.root / "saved" / saved_id
         shutil.copytree(src, dst)
         meta = json.loads((dst / "meta.json").read_text())
         meta["saved_at"] = time.time()
+        meta["owner"] = owner
         (dst / "meta.json").write_text(json.dumps(meta))
         return saved_id
 
-    def saved_dir(self, saved_id: str) -> Path:
+    def saved_dir(self, saved_id: str, owner: str = "local") -> Path:
         d = self.root / "saved" / check_id(saved_id)
-        if not d.is_dir():
+        if not d.is_dir() or not self._owned(d, owner):
             raise NotFound("That saved message does not exist.")
         return d
 
-    def list_saved(self) -> list[tuple[str, dict[str, Any]]]:
+    def list_saved(self, owner: str = "local") -> list[tuple[str, dict[str, Any]]]:
         out = []
         for d in sorted((self.root / "saved").iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
             if d.is_dir() and ID_RE.match(d.name):
-                out.append((d.name, json.loads((d / "meta.json").read_text())))
+                meta = json.loads((d / "meta.json").read_text())
+                if meta.get("owner", "local") == owner:
+                    out.append((d.name, meta))
         return out
 
-    def delete_saved(self, saved_id: str) -> None:
-        shutil.rmtree(self.saved_dir(saved_id), ignore_errors=True)
+    def delete_saved(self, saved_id: str, owner: str = "local") -> None:
+        shutil.rmtree(self.saved_dir(saved_id, owner), ignore_errors=True)
 
     # ── retention ──
     def purge_expired(self, now: float | None = None) -> int:

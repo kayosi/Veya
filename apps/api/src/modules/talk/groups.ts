@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { AppContext } from "../../lib/context";
 import { AppError } from "../../lib/errors";
 import { notifierFor } from "../notifications/notifier";
+import { assertAllowed } from "../safety/restrictions";
 import type { UserService } from "../users/service";
 import { type ContactPolicy, contactAllowed } from "../users/visibility";
 import type { TalkService } from "./service";
@@ -29,6 +30,7 @@ export function createGroupService(ctx: AppContext, users: UserService, talk: Ta
     hub.sendMany(ids, { type: "conversation.updated", conversationId });
 
   async function create(me: string, title: string, usernames: string[]): Promise<string> {
+    await assertAllowed(db, me, "messaging");
     const names = [...new Set(usernames.map((u) => u.toLowerCase()))];
     const ids: string[] = [];
     for (const n of names) ids.push(await candidate(me, n));
@@ -80,6 +82,7 @@ export function createGroupService(ctx: AppContext, users: UserService, talk: Ta
   }
 
   async function invite(me: string, id: string, username: string): Promise<void> {
+    await assertAllowed(db, me, "invitations");
     const target = await candidate(me, username);
     await db.transaction(async (tx) => {
       const role = await lockedRole(tx, me, id);

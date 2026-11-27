@@ -198,10 +198,25 @@ export function createAuthService(ctx: AppContext) {
       await recordFailure(db, key);
       throw new AppError("INVALID_CREDENTIALS", "That email and password don't match.");
     }
-    const [user] = await db
-      .select({ status: users.status })
+    const [user0] = await db
+      .select({ status: users.status, until: users.suspendedUntil })
       .from(users)
       .where(eq(users.id, cred.userId));
+    let user = user0 ? { status: user0.status } : undefined;
+    // A time-limited suspension that has run out ends here, even if the daily job has not run yet.
+    if (user0?.status === "suspended" && user0.until && user0.until.getTime() <= Date.now()) {
+      await db
+        .update(users)
+        .set({ status: "active", suspendedUntil: null })
+        .where(and(eq(users.id, cred.userId), eq(users.status, "suspended")));
+      user = { status: "active" };
+    }
+    if (user?.status === "suspended") {
+      throw new AppError(
+        "FORBIDDEN",
+        "This account is suspended. You can ask for a review at /appeal.",
+      );
+    }
     if (!user || (user.status !== "active" && user.status !== "pending_deletion")) {
       throw new AppError(
         "FORBIDDEN",

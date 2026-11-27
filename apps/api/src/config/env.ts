@@ -58,6 +58,8 @@ const envSchema = z.object({
   S3_PREFIX: z.string().max(64).optional(),
   /** Base URL of the musical voice engine, used only to import a kept result as a voice introduction. */
   VOICE_ENGINE_URL: z.string().optional(),
+  /** Shared with the voice engine (VOICE_ENGINE_AUTH_SECRET). Signs the per-person tokens that scope recordings to their owner. */
+  VOICE_ENGINE_AUTH_SECRET: z.string().min(32).optional(),
   /** Videos transcoded at once. ffmpeg is CPU-heavy: keep this at or below the cores you can spare. */
   VIDEO_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
   /** Videos allowed to wait for a free worker before new uploads are refused with 503. */
@@ -110,6 +112,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       problems.push("  - SMTP_URL: must be a URL such as smtps://user:pass@host:465");
     if (e.VOICE_ENGINE_URL && !URL.canParse(e.VOICE_ENGINE_URL))
       problems.push("  - VOICE_ENGINE_URL: must be an absolute URL");
+    if (e.NODE_ENV === "production" && e.VOICE_ENGINE_URL && !e.VOICE_ENGINE_AUTH_SECRET)
+      problems.push(
+        "  - VOICE_ENGINE_AUTH_SECRET: production requires it when VOICE_ENGINE_URL is set (otherwise anyone can read every person's kept recordings)",
+      );
     if (e.TURN_URLS && !e.TURN_SECRET)
       problems.push("  - TURN_SECRET: required when TURN_URLS is set");
     if (problems.length === 0) return { ...e, EMAIL_TRANSPORT: transport };

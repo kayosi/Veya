@@ -14,6 +14,7 @@ import { AppError } from "../../lib/errors";
 import { processVoiceIntro } from "../../lib/media";
 import { fetchSavedMusicalAudio } from "../../lib/voice-engine";
 import { notifierFor } from "../notifications/notifier";
+import { assertAllowed } from "../safety/restrictions";
 import type { UserService } from "../users/service";
 import { type ContactPolicy, contactAllowed } from "../users/visibility";
 import { type Card, cardsFor, type MessageRow, messageDto, otherOf } from "./core";
@@ -379,6 +380,7 @@ export function createTalkService(ctx: AppContext, users: UserService) {
   // ── Messages: sending ───────────────────────────────────────────────────
   /** Direct-chat sending rules, shared by text and voice. Throws; writes nothing. */
   async function checkMaySend(me: string, c: Ctx): Promise<void> {
+    await assertAllowed(db, me, "messaging");
     if (c.me.status !== "active") throw NOT_FOUND();
     if (c.conv.kind !== "direct" || c.conv.established) return;
     const otherId = c.otherId as string;
@@ -540,7 +542,7 @@ export function createTalkService(ctx: AppContext, users: UserService) {
     await checkMaySend(me, c);
     const prior = await dedupe(me, id, clientId);
     if (prior) return prior;
-    const raw = await fetchSavedMusicalAudio(ctx.env, savedId);
+    const raw = await fetchSavedMusicalAudio(ctx.env, me, savedId);
     return sendVoice(me, id, raw, clientId, "musical");
   }
 

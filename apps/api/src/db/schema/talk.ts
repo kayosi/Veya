@@ -214,9 +214,14 @@ export const reports = pgTable(
     evidenceKey: text("evidence_key"),
     /** open | reviewed | actioned | dismissed (no moderation tooling yet). */
     status: text("status").notNull().default("open"),
+    /** normal | high | urgent. Set from the reason when the report is created; the queue is read urgent first. */
+    priority: text("priority").notNull().default("normal"),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
+    check("reports_priority_check", sql`${t.priority} in ('normal', 'high', 'urgent')`),
     check(
       "reports_target_check",
       sql`${t.targetType} in ('user', 'message', 'conversation', 'post')`,
@@ -227,6 +232,7 @@ export const reports = pgTable(
     ),
     check("reports_details_check", sql`${t.details} is null or char_length(${t.details}) <= 500`),
     index("reports_status_idx").on(t.status, t.createdAt.desc()),
+    index("reports_queue_idx").on(t.priority, t.createdAt).where(sql`${t.status} = 'open'`),
     index("reports_reporter_idx").on(t.reporterId, t.createdAt.desc()),
   ],
 );
