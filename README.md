@@ -134,6 +134,7 @@ the test helper refuses anything else. Without it, the 8 database integration te
 - [Real-user validation plan](docs/user-testing-plan.md)
 - [Production readiness and launch checklist](docs/production-readiness.md)
 - [Launch readiness report](docs/launch-report.md)
+- [Free pilot on Render + Neon (preparation, not deployed)](docs/deploy/render-neon.md)
 - [Technical risks](docs/risks.md)
 - [Architecture decision records](docs/adr/)
 - [Repository audit](docs/repository-audit.md)

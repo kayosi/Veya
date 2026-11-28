@@ -73,6 +73,7 @@ Ordered roughly by impact. "Mitigation" is what the plan is, not what exists.
 | 45 | **Moderation is staffed by humans nobody has hired yet.** | Urgent reports (threats, self-harm, underage) wait. | Staff console + priority queue exist; needs a rota and SLA. |
 | 46 | **No user data export.** | Access/portability obligations unmet. | Blocker B9. |
 | 47 | **Engine has no per-user storage quota.** | Disk-fill abuse. | Open. |
+| 48 | **Render free + `onrender.com` domains break sign-in** (cross-site cookies) and free plans block SMTP 25/465/587, sleep, and have no TURN. | Pilot unusable or calls unreliable. | Own domain with `app.`/`api.`/`voice.` subdomains; SMTP on another port; see docs/deploy/render-neon.md. |
 
 ## Known limitations of this foundation
 

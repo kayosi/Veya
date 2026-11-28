@@ -22,6 +22,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.error("DATABASE_URL is not set. Copy .env.example to .env first.");
     process.exit(1);
   }
+  // Say which database this is about to change (never the credentials) so a wrong DATABASE_URL is obvious.
+  const target = URL.canParse(url) ? new URL(url) : null;
+  console.log(
+    `Migrating ${target ? `${target.hostname}${target.pathname}` : "(unparseable URL)"} ...`,
+  );
   runMigrations(url)
     .then(() => console.log("Migrations applied."))
     .catch((err: unknown) => {

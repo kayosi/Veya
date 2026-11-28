@@ -1,0 +1,120 @@
+# VEYA closed-pilot Blueprint: three Docker web services on Render's FREE plan, PostgreSQL on Neon (external).
+# Read docs/deploy/render-neon.md BEFORE creating this Blueprint. Creating it starts builds and deploys: do that only
+# when you have decided to. No secret is stored in this file: every `sync: false` value is typed into the Render
+# dashboard when the Blueprint is created (and can be changed there afterwards).
+#
+# IMPORTANT: web, API and voice engine must be served from subdomains of ONE domain you own (e.g. app.example.com,
+# api.example.com, voice.example.com). On the default *.onrender.com addresses the browser treats them as different
+# sites and the SameSite=Lax session cookie is not sent, so sign-in does not work. See the guide, section "Domain".
+services:
+  # ── Voice engine (Python, DSP + ffmpeg) ──────────────────────────────────
+  # Public web service: the browser uploads recordings to it directly with a short-lived token minted by the API.
+  # Render's private networking is not available to free services, so the engine is protected by its token
+  # authentication (VOICE_ENGINE_REQUIRE_AUTH=true: it will not start without a 32+ character secret), not by the network.
+  - type: web
+    name: veya-voice
+    runtime: docker
+    dockerfilePath: ./deploy/engine.Dockerfile
+    dockerContext: .
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: VOICE_ENGINE_REQUIRE_AUTH
+        value: "true"
+      - key: VOICE_ENGINE_AUTH_SECRET # same value as the API's; `openssl rand -hex 32`
+        sync: false
+      - key: WEB_ORIGIN # CORS: the web app's origin only, e.g. https://app.example.com
+        sync: false
+      - key: VOICE_ENGINE_HOST
+        value: 0.0.0.0
+      - key: VOICE_ENGINE_PORT
+        value: "10000"
+      - key: VOICE_ENGINE_DATA_DIR
+        value: /data
+      - key: VOICE_ENGINE_CONCURRENCY # 0.1 CPU / 512 MB: one job at a time
+        value: "1"
+      - key: VOICE_ENGINE_MAX_QUEUE
+        value: "2"
+      - key: VOICE_ENGINE_JOB_TIMEOUT_S
+        value: "60"
+      - key: VOICE_ENGINE_TTL_MINUTES
+        value: "60"
+
+  # ── API (Fastify, REST + WebSocket) ───────────────────────────────────────
+  - type: web
+    name: veya-api
+    runtime: docker
+    dockerfilePath: ./deploy/api.Dockerfile
+    dockerContext: .
+    plan: free
+    region: frankfurt
+    # Liveness only. /ready queries the database on every probe and would keep the Neon compute awake.
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: API_PORT
+        value: "10000"
+      - key: LOG_LEVEL
+        value: info
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_URL # Neon POOLED connection string (host contains "-pooler")
+        sync: false
+      - key: WEB_ORIGIN # exact origin of the web app, e.g. https://app.example.com (CORS, CSRF and WebSocket check)
+        sync: false
+      - key: EMAIL_TRANSPORT
+        value: smtp
+      - key: SMTP_URL # must use a port other than 25/465/587 on the free plan, e.g. smtp://user:pass@host:2525
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: STORAGE_DRIVER
+        value: s3
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_PREFIX
+        value: pilot/
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: VOICE_ENGINE_URL # public URL of veya-voice, e.g. https://voice.example.com
+        sync: false
+      - key: VOICE_ENGINE_AUTH_SECRET # identical to veya-voice's
+        sync: false
+      - key: STUN_URLS # public STUN only: calls work where a direct path exists; there is NO TURN relay (see guide)
+        value: stun:stun.l.google.com:19302
+      - key: VIDEO_CONCURRENCY
+        value: "1"
+      - key: VIDEO_QUEUE_MAX
+        value: "2"
+
+  # ── Web app (Next.js, standalone server) ──────────────────────────────────
+  - type: web
+    name: veya-web
+    runtime: docker
+    dockerfilePath: ./deploy/web.Dockerfile
+    dockerContext: .
+    plan: free
+    region: frankfurt
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Compiled into the browser bundle at BUILD time (Render passes them to the Docker build as build args).
+      # Changing either requires a rebuild. Public URLs, not secrets.
+      - key: NEXT_PUBLIC_API_URL # e.g. https://api.example.com
+        sync: false
+      - key: NEXT_PUBLIC_VOICE_ENGINE_URL # e.g. https://voice.example.com
+        sync: false

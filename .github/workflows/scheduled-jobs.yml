@@ -1,0 +1,46 @@
+# Daily maintenance for the Render + Neon pilot. Render's free plan has no cron jobs and no one-off jobs, so GitHub
+# Actions runs the existing scripts (purge, reminders) against the database. Secrets live in the repository's
+# Settings -> Secrets and variables -> Actions, never in this file. Not exercised yet: run it manually
+# (Actions -> Scheduled jobs -> Run workflow) once the secrets exist and read the log.
+name: Scheduled jobs
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC daily (Actions schedules can be delayed by several minutes)
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: veya-scheduled-jobs
+  cancel-in-progress: false
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      WEB_ORIGIN: ${{ secrets.WEB_ORIGIN }}
+      EMAIL_TRANSPORT: smtp
+      SMTP_URL: ${{ secrets.SMTP_URL }}
+      EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+      STORAGE_DRIVER: s3
+      S3_BUCKET: ${{ secrets.S3_BUCKET }}
+      S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+      S3_REGION: auto
+      S3_PREFIX: pilot/
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --filter "@veya/api..."
+      - name: Purge (accounts, retention, suspensions, removed posts)
+        env:
+          NODE_ENV: production # set per step: at install time it would skip devDependencies (tsx)
+        run: pnpm --filter @veya/api purge
+      - name: Reminders
+        env:
+          NODE_ENV: production
+        run: pnpm --filter @veya/api reminders

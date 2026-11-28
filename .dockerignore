@@ -1,0 +1,18 @@
+# Keeps the build context small and keeps secrets and local state out of every image.
+**/node_modules
+**/.next
+**/dist
+**/.data
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.tsbuildinfo
+.git
+.env
+.env.*
+!.env.example
+docs
+brand
+*.zip
+scripts
+.github
